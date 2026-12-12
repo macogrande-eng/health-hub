@@ -112,10 +112,25 @@ async function loadAll() {
     S.queue.forEach(op => applyOp(out, op));
     S.data = out; S.loadedAt = Date.now(); S.error = '';
     persist();
+    pingSync();
   } catch (e) {
     S.error = e instanceof NetError ? (navigator.onLine ? "Couldn't reach GitHub. Showing the last saved copy." : 'Offline. Showing the last saved copy.') : e.message;
   }
   S.loading = false; render();
+}
+
+// Opening the app asks the data repo's sync job to bring in changes from the linked app, then reloads to show them.
+let lastPing = store.get('ping', 0);
+async function pingSync() {
+  if (DEMO || !S.token || Date.now() - lastPing < 15 * 60 * 1000) return;
+  lastPing = Date.now(); store.set('ping', lastPing);
+  try {
+    const r = await fetch(`https://api.github.com/repos/${CFG.owner}/${CFG.repo}/dispatches`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + S.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      body: JSON.stringify({ event_type: 'sync' }),
+    });
+    if (r.ok) setTimeout(loadAll, 60 * 1000);
+  } catch (e) { /* offline: the timed sync catches up */ }
 }
 
 // ---------- saving ----------

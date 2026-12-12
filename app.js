@@ -262,7 +262,7 @@ function scrSchedule() {
   ${past.length ? `<div class="card"><h3 class="warn">Date passed: done?</h3><div class="list">${past.map(card).join('')}</div></div>` : ''}
   <div class="card"><h3>Coming up</h3><div class="list">${upcoming().map(card).join('') || '<p class="muted">Nothing scheduled.</p>'}</div></div>
   ${orders.length ? `<div class="card"><h3>Open orders (no date yet)</h3><div class="list">${orders.map(card).join('')}</div></div>` : ''}
-  <p class="muted">To add an appointment, tell Claude. It also updates the shared page.</p>`;
+  <p class="muted">Add or change appointments in Life Hub with the category Medical. They show up here within a few minutes of opening this app.</p>`;
 }
 function scrQuestions() {
   const rows = S.data.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open');
@@ -297,7 +297,7 @@ function scrSettings() {
   <div class="card"><h2>Sync</h2><p class="muted">Last loaded ${S.loadedAt ? new Date(S.loadedAt).toLocaleString('en-US', { timeZone: CFG.tz }) : 'never'}. ${S.queue.length} waiting to send.</p>
     <button class="btn" data-act="reload">Reload from GitHub</button>
     ${S.failed.length ? `<h3 class="bad">Not saved</h3><div class="list">${S.failed.map((f, i) => `<div class="li"><span>${esc(f.label || f.msg)}<small>${esc(f.why)}</small></span><button class="btn small" data-act="dropFailed" data-i="${i}">Dismiss</button></div>`).join('')}</div>` : ''}</div>
-  <p class="muted">Health Hub reads and writes the private ${esc(CFG.repo)} repo directly. Nothing is stored anywhere else except a copy on this device for offline use. The shared page is updated by the weekly review.</p>`;
+  <p class="muted">Health Hub reads and writes the private ${esc(CFG.repo)} repo directly. Nothing is stored anywhere else except a copy on this device for offline use. Life Hub and the shared page sync automatically, usually within a few minutes.</p>`;
 }
 function scrSetup() {
   return `<div class="card"><h2>Connect Health Hub</h2>
