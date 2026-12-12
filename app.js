@@ -181,16 +181,17 @@ function scrLabs() {
   const line = k => { const v = by[k], l = v[v.length - 1], p = v[v.length - 2];
     const ch = p && p.value ? `${((l.value - p.value) / p.value * 100).toFixed(0)}%` : '';
     return `<a class="li" href="#labs/${encodeURIComponent(k)}" style="color:inherit;text-decoration:none"><span>${esc(names[k] || k)}<small>${esc(nice(l.date))}${ch ? ' · ' + (ch.startsWith('-') ? ch : '+' + ch) + ' vs previous' : ''}</small></span><b class="${l.row.flag ? 'warn' : ''}">${esc(l.row.value)} <small>${esc(l.row.unit)}${l.row.flag ? ' · ' + ({ H: 'high', L: 'low' }[l.row.flag] || esc(l.row.flag)) : ''}</small></b></a>` };
-  return `<div class="row"><h1>Labs</h1><a class="btn small" href="#labadd">Add a result</a></div>
+  return `<div class="row"><h1>Labs</h1><a class="btn small" href="#labadd">Add results</a></div>
   <div class="card"><h3>${esc(A().labsTitle || 'Key labs')}</h3><div class="list">${keys.map(line).join('')}</div>
     ${missing.length ? `<small>Not on file yet: ${missing.map(esc).join(', ')}.</small>` : ''}</div>
   ${others.length ? `<details class="card"><summary><strong>All other tests (${others.length})</strong></summary><div class="list">${others.map(line).join('')}</div></details>` : ''}
-  <p class="muted">For a lab report PDF, Claude can read it and add every value (Records › Ask Claude). Values typed here are read back before saving.</p>`;
+  <p class="muted">Add results from a photo or PDF of the report, or type them in. Every value is checked before saving.</p>`;
 }
 function scrLabAdd() {
   const tests = [...new Set(S.data.files.labs.rows.map(r => r.test))].sort();
-  return `${backTo('labs', 'Labs')}<h1>Add a lab result</h1>
-  <form class="card" data-form="lab">
+  return `${backTo('labs', 'Labs')}<h1>Add lab results</h1>
+  ${aiLabCard()}
+  <form class="card" data-form="lab"><h2>Type one in</h2>
     <label>Date of the draw<input type="date" name="date" required value="${today()}" max="${today()}"></label>
     <label>Test<input name="test" list="tests" required autocomplete="off"></label><datalist id="tests">${tests.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <div class="grid2"><label>Value<input name="value" inputmode="decimal" required></label><label>Unit<input name="unit"></label></div>
@@ -445,7 +446,8 @@ function scrMore() {
     <a class="li" href="#bp" style="color:inherit;text-decoration:none"><span>BP history</span><b>›</b></a>
     <a class="li" href="#settings" style="color:inherit;text-decoration:none"><span>Settings and sync</span><b>›</b></a>
   </div>
-  <div class="card"><h2>Ask Claude</h2><p class="muted">Meal estimates and label photos are on the Food tab. For "can I order this?", lab PDFs, recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
+  ${aiChatCard()}
+  <div class="card"><h2>Ask Claude</h2><p class="muted">Meal estimates and label photos are on the Food tab, lab reports under Labs › Add. For "can I order this?", recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
     <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Open Claude</a></div>`;
 }
 function scrSchedule() {
