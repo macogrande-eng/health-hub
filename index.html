@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; img-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#0E1116">
+<title>Health Hub</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+</head><body>
+<header><div><small id="date"></small><h1 id="title">Health Hub</h1></div><a id="gear" class="link" href="#settings">Settings</a></header>
+<div id="status" role="status" aria-live="polite"></div>
+<main id="main"></main>
+<nav id="nav" aria-label="Main">
+ <a href="#today" data-tab="today">Today</a><a href="#food" data-tab="food">Food</a><a href="#labs" data-tab="labs">Labs</a><a href="#move" data-tab="move">Workouts</a><a href="#more" data-tab="more">More</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script><script src="data.js"></script><script src="checks.js"></script><script src="app.js"></script>
+</body></html>
