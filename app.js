@@ -127,7 +127,7 @@ function scrFood() {
     </div>
     <div id="foodPreview"></div>
     <button class="btn primary">Save to log</button>
-    <p class="muted">Don't know the numbers? Ask Claude (More › Ask Claude) to estimate and log it for you.</p>
+    <p class="muted">Don't know the numbers? Ask Claude (Records › Ask Claude) to estimate and log it for you.</p>
   </form>
   <form class="card" data-form="label">
     <h2>Check a food label</h2>
@@ -182,7 +182,7 @@ function scrLabs() {
   <div class="card"><h3>${esc(A().labsTitle || 'Key labs')}</h3><div class="list">${keys.map(line).join('')}</div>
     ${missing.length ? `<small>Not on file yet: ${missing.map(esc).join(', ')}.</small>` : ''}</div>
   ${others.length ? `<details class="card"><summary><strong>All other tests (${others.length})</strong></summary><div class="list">${others.map(line).join('')}</div></details>` : ''}
-  <p class="muted">For a lab report PDF, Claude can read it and add every value (More › Ask Claude). Values typed here are read back before saving.</p>`;
+  <p class="muted">For a lab report PDF, Claude can read it and add every value (Records › Ask Claude). Values typed here are read back before saving.</p>`;
 }
 function scrLabAdd() {
   const tests = [...new Set(S.data.files.labs.rows.map(r => r.test))].sort();
@@ -429,10 +429,10 @@ function scrBp() {
   <div class="card"><div class="list">${rows.slice(0, 10).map(r => `<div class="li"><span>${esc(nice(pdate(r.date)))}<small>${esc(r.time || '')} ${esc(r.notes || '')}</small></span><b>${esc(r.systolic)}/${esc(r.diastolic)}${r.heart_rate ? ' · ' + esc(r.heart_rate) : ''}</b></div>`).join('') || `<p class="muted">None yet. ${esc(A().bpNote || '')}</p>`}</div></div>`;
 }
 
-// ---------- More ----------
+// ---------- Records ----------
 function scrMore() {
   const q = S.data.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open').length;
-  return `<h1>More</h1>
+  return `<h1>Records</h1>
   <div class="list card">
     <a class="li" href="#schedule" style="color:inherit;text-decoration:none"><span>Appointments and orders</span><b>${upcoming().length} coming ›</b></a>
     <a class="li" href="#questions" style="color:inherit;text-decoration:none"><span>Questions for doctors and to-dos</span><b>${q} open ›</b></a>
@@ -450,7 +450,7 @@ function scrSchedule() {
   const orders = rows.filter(r => r.status.toLowerCase() === 'open'), past = rows.filter(r => r.status.toLowerCase() !== 'open' && pdate(r.date) && pdate(r.date) < t);
   const card = r => `<div class="li"><span><strong>${esc(r.item)}</strong><small>${esc(nice(pdate(r.date)))}${r.time ? ' · ' + esc(r.time) : ''}${r.location ? ' · ' + esc(r.location) : ''}</small>${clean(r.notes) ? `<small>${esc(clean(r.notes))}</small>` : ''}</span>
     <button class="btn small" data-act="apptDone" data-date="${esc(r.date)}" data-item="${esc(r.item)}">Done</button></div>`;
-  return `${backTo('more', 'More')}<h1>Appointments</h1>
+  return `${backTo('more', 'Records')}<h1>Appointments</h1>
   ${past.length ? `<div class="card"><h3 class="warn">Date passed: done?</h3><div class="list">${past.map(card).join('')}</div></div>` : ''}
   <div class="card"><h3>Coming up</h3><div class="list">${upcoming().map(card).join('') || '<p class="muted">Nothing scheduled.</p>'}</div></div>
   ${orders.length ? `<div class="card"><h3>Open orders (no date yet)</h3><div class="list">${orders.map(card).join('')}</div></div>` : ''}
@@ -459,14 +459,14 @@ function scrSchedule() {
 function scrQuestions() {
   const rows = S.data.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open');
   const groups = {}; rows.forEach(r => (groups[r.owner || 'Other'] = groups[r.owner || 'Other'] || []).push(r));
-  return `${backTo('more', 'More')}<h1>Questions and to-dos</h1>
+  return `${backTo('more', 'Records')}<h1>Questions and to-dos</h1>
   ${Object.entries(groups).map(([o, list]) => `<div class="card"><h3>${esc(o)}</h3><div class="list">${list.map(r => `<div class="li"><span>${esc(r.item)}${clean(r.notes) ? `<small>${esc(clean(r.notes))}</small>` : ''}</span><button class="btn small" data-act="closeItem" data-id="${esc(r.id)}">Answered</button></div>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing open.</p>'}`;
 }
 function scrProfile() {
   const P = S.data.files.profile.rows, meds = S.data.files.meds.rows.filter(r => (r.status || '').toLowerCase() === 'active');
   const get = f => P.find(r => r.field === f);
   const top = ['Allergies', 'Do not give'].map(get).filter(Boolean);
-  return `${backTo('more', 'More')}<h1>Allergies, meds and care team</h1>
+  return `${backTo('more', 'Records')}<h1>Allergies, meds and care team</h1>
   <div class="card" style="border-color:#5A2A3A">${top.map(r => `<h3 class="bad">${esc(r.field)}</h3><p><strong>${esc(r.value)}</strong></p>${r.notes ? `<small>${esc(r.notes)}</small>` : ''}`).join('')}</div>
   <div class="card"><h3>Current medicines</h3><div class="list">${meds.map(r => `<div class="li"><span>${esc(r.name)}<small>${esc(r.purpose)}</small></span><b>${esc([r.dose, r.frequency].filter(Boolean).join(' · '))}</b></div>`).join('')}</div></div>
   <div class="card"><div class="list">${P.filter(r => !['Allergies', 'Do not give'].includes(r.field)).map(r => `<div class="li"><span>${esc(r.field)}<small>${esc(r.value)}</small></span></div>`).join('')}</div></div>
@@ -480,7 +480,7 @@ function scrRedFlags() {
 }
 function scrSettings() {
   const left = S.exp ? daysBetween(today(), S.exp) : null;
-  return `${backTo('more', 'More')}<h1>Settings</h1>
+  return `${backTo('more', 'Records')}<h1>Settings</h1>
   <div class="card"><h2>GitHub access on this device</h2>
     <p class="muted">${S.token ? 'Connected' + (S.exp ? ` · token expires ${esc(nice(S.exp))}${left != null && left <= 14 ? ' (<span class="warn">soon</span>)' : ''}` : '') : 'Not connected.'}${DEMO ? ' · DEMO MODE (reads local files, saves nothing)' : ''}</p>
     <form data-form="token"><label>Token (fine-grained: Contents read and write on ${esc(CFG.repo)} only)<input name="t" type="password" autocomplete="off" placeholder="github_pat_…"></label>
