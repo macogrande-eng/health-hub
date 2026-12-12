@@ -134,10 +134,11 @@ async function pingSync() {
 }
 
 // ---------- saving ----------
-// op: {id, file (key of FILES), kind: 'append'|'update', row | match+set, msg, label}
+// op: {id, file (key of FILES), kind: 'append'|'appendRows'|'update', row | rows | match+set, msg, label}
 function applyOp(data, op) {
   const t = data.files[op.file]; if (!t) return;
   if (op.kind === 'append') t.rows.push({ ...op.row });
+  else if (op.kind === 'appendRows') op.rows.forEach(r => t.rows.push({ ...r }));
   else t.rows.forEach(r => { if (Object.entries(op.match).every(([k, v]) => String(r[k]) === String(v))) Object.assign(r, op.set) });
 }
 function save(op) {
@@ -152,13 +153,14 @@ async function sendOp(op) {
     const j = await gh(path);
     let text = b64dec(j.content);
     const t = csvParse(text);
-    if (op.kind === 'append') {
-      const miss = Object.keys(op.row).filter(k => !t.header.includes(k));
+    if (op.kind === 'append' || op.kind === 'appendRows') {
+      const rows = op.kind === 'append' ? [op.row] : op.rows;
+      const miss = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(k => !t.header.includes(k));
       if (miss.length) throw new Error(`${path} has no column ${miss.join(', ')}. Not saved.`);
       // An earlier try may have saved even though the reply was lost: never add it twice
-      if (op.tried && text.split(/\r?\n/).includes(csvLine(t.header, op.row))) return;
+      if (op.tried && text.split(/\r?\n/).includes(csvLine(t.header, rows[rows.length - 1]))) return;
       if (text && !text.endsWith('\n')) text += '\n'; // a file saved by hand may lack the last line break
-      text += csvLine(t.header, op.row) + '\n';
+      text += rows.map(r => csvLine(t.header, r)).join('\n') + '\n';
     } else {
       let hit = 0;
       t.rows.forEach(r => { if (Object.entries(op.match).every(([k, v]) => String(r[k]) === String(v))) { Object.assign(r, op.set); hit++ } });

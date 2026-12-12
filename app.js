@@ -200,25 +200,217 @@ function scrLabAdd() {
 }
 
 // ---------- Workouts ----------
+// A session is built from a routine in config/app.json, logged set by set, and kept on this device until Finish.
+const WK = () => A().workout || { liftDays: 3, minutes: 150, restSec: 75, easy: 'Walk', routines: {}, week: {} };
+const EFFORT = [['6', 'Easy'], ['7', 'Right'], ['8', 'Hard']];
+const effortWord = v => (EFFORT.find(x => x[0] === String(v)) || [, v ? v + '/10' : ''])[1];
+const setRows = () => (S.data.files.sets || { rows: [] }).rows;
+let SES = store.get('session');
+const saveSes = () => store.set('session', SES);
+
+function nextLift() {
+  const lifts = WK().lifts || ['Lift A', 'Lift B'];
+  const last = S.data.files.workouts.rows.filter(r => lifts.includes(r.session) && pdate(r.date)).sort((a, b) => pdate(a.date).localeCompare(pdate(b.date))).pop();
+  return last ? lifts[(lifts.indexOf(last.session) + 1) % lifts.length] : lifts[0];
+}
+function planFor(day) {
+  const dow = new Date(dnum(day) * 864e5).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const p = (WK().week || {})[dow];
+  return p === 'Lift' ? nextLift() : p || '';
+}
+// The sets from the last time this exercise was done, in order
+function lastSets(name) {
+  const rows = setRows().filter(r => r.exercise === name && pdate(r.date));
+  if (!rows.length) return [];
+  const d = rows.map(r => pdate(r.date)).sort().pop();
+  return rows.filter(r => pdate(r.date) === d).sort((a, b) => num(a.set) - num(b.set));
+}
+const setText = r => r.seconds ? `${r.seconds}s${r.load_lb ? ' @' + r.load_lb : ''}` : `${r.load_lb ? r.load_lb + '×' : r.band ? r.band + ' ' : ''}${r.reps || ''}`;
+
+function startSession(name) {
+  let list = (WK().routines || {})[name];
+  if (!list) list = [{ name, kind: 'walk', minutes: 20 }];
+  SES = {
+    session: name, date: today(), started: Date.now(),
+    ex: list.map(e => {
+      const prev = lastSets(e.name), one = e.kind === 'walk' || e.kind === 'done';
+      const n = one ? 1 : Math.max(prev.length, e.sets || 3);
+      return { ...e, prev, effort: '', sets: Array.from({ length: n }, () => ({ done: false, reps: '', lb: '', band: '', sec: '', min: '', brisk: '', hr: '' })) };
+    }),
+  };
+  saveSes();
+}
+// What a blank box falls back to: last time's value, else the plan's
+function hint(e, j, f) {
+  const p = e.prev[j] || e.prev[e.prev.length - 1] || {};
+  if (f === 'reps') return p.reps || e.reps || '';
+  if (f === 'lb') return p.load_lb || (e.lb != null ? e.lb : '');
+  if (f === 'band') return p.band || '';
+  if (f === 'sec') return p.seconds || e.seconds || '';
+  if (f === 'min') return e.minutes || '';
+  return '';
+}
+function exCard(e, i) {
+  const w = WK(), inp = (j, f, label, mode = 'numeric') => `<input aria-label="${label}" data-ex="${i}" data-set="${j}" data-f="${f}" inputmode="${mode}" value="${esc(e.sets[j][f])}" placeholder="${esc(hint(e, j, f) || (f === 'band' ? 'color' : ''))}">`;
+  const ready = e.kind !== 'walk' && e.kind !== 'done' && readyToProgress(setRows(), e.name, today());
+  const effort = e.kind === 'walk' ? '' : `<div class="seg">${EFFORT.map(([v, l]) => `<button type="button" class="chip${e.effort === v ? ' on' : ''}" data-act="wkEffort" data-ex="${i}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const head = `<div class="row"><h2>${esc(e.name)}</h2>${ready ? '<span class="tag green">Ready to progress</span>' : ''}</div>
+    ${ready ? `<small>${esc(w.progressNote || '')}</small>` : ''}
+    ${e.prev.length && e.kind !== 'done' && e.kind !== 'walk' ? `<small>Last time (${esc(nice(pdate(e.prev[0].date)))}): ${e.prev.map(setText).map(esc).join(', ')}${e.prev[0].effort ? ' · ' + esc(effortWord(e.prev[0].effort)) : ''}</small>` : ''}`;
+  if (e.kind === 'walk') {
+    const s = e.sets[0];
+    return `<div class="card">${head}<div class="grid3"><label>Minutes${inp(0, 'min', 'Minutes')}</label><label>Avg heart rate${inp(0, 'hr', 'Average heart rate')}</label>
+      <label class="check"><input type="checkbox" data-ex="${i}" data-set="0" data-f="brisk" ${s.brisk ? 'checked' : ''}> Brisk</label></div></div>`;
+  }
+  if (e.kind === 'done') {
+    return `<div class="card">${head}<button type="button" class="btn ${e.sets[0].done ? 'primary' : ''}" data-act="wkSet" data-ex="${i}" data-set="0">${e.sets[0].done ? '✓ Done' : 'Mark done'}</button>${e.sets[0].done ? effort : ''}</div>`;
+  }
+  const cols = e.kind === 'hold' ? [['sec', 'Seconds']] : e.kind === 'carry' ? [['sec', 'Seconds'], ['lb', 'lb']] : [['reps', 'Reps'], e.load === 'band' ? ['band', 'Band', 'text'] : e.load === 'body' ? null : ['lb', 'lb']].filter(Boolean);
+  const over = e.maxSec && e.sets.some(s => num(s.sec) > e.maxSec);
+  return `<div class="card">${head}
+    <div class="sets" style="grid-template-columns:28px repeat(${cols.length},minmax(0,1fr)) 48px"><small>Set</small>${cols.map(c => `<small>${c[1]}</small>`).join('')}<small></small>
+    ${e.sets.map((s, j) => `<b class="${s.done ? 'good' : ''}">${j + 1}</b>${cols.map(c => inp(j, c[0], `Set ${j + 1} ${c[1]}`, c[2] || 'numeric')).join('')}<button type="button" class="tick${s.done ? ' on' : ''}" data-act="wkSet" data-ex="${i}" data-set="${j}" aria-label="Set ${j + 1} done">✓</button>`).join('')}</div>
+    ${over ? `<p class="warn">${esc(w.holdCapNote || 'Check with your care team before longer holds.')}</p>` : ''}
+    <button type="button" class="link" data-act="wkAddSet" data-ex="${i}" style="align-self:flex-start">+ Add set</button>
+    ${e.sets.some(s => s.done) ? effort : ''}</div>`;
+}
+function scrSession() {
+  const s = SES, w = WK(), lim = workoutLimits(S.data, today());
+  const mins = Math.max(1, Math.round((Date.now() - s.started) / 60000));
+  const easyOnly = lim.length && s.session !== w.easy && !/walk/i.test(s.session);
+  return `<h1>${esc(s.session)}</h1>
+  ${lim.length ? `<div class="banner action"><span class="dot"></span><span>${lim.map(esc).join('<br>')}${easyOnly ? '<br><strong>Today calls for walking only.</strong>' : ''}</span></div>` : ''}
+  <p class="muted">${esc(w.breath || 'Exhale on effort. Never hold your breath.')}</p>
+  ${s.ex.map(exCard).join('')}
+  <form class="card" data-form="finish">
+    <h2>Finish</h2>
+    <div class="grid2"><label>Minutes<input name="duration_min" inputmode="numeric" value="${mins}" required></label><label>Date<input type="date" name="date" value="${esc(s.date)}" max="${today()}"></label></div>
+    <label>Anything hurt?</label>
+    <div class="seg"><label><input type="radio" name="pain_area" value="" checked>No</label>${(w.painAreas || ['Back', 'Knee', 'Shoulder', 'Other']).map(a => `<label><input type="radio" name="pain_area" value="${esc(a)}">${esc(a)}</label>`).join('')}</div>
+    <label>How bad, 0-10<input name="pain_0_10" inputmode="numeric" placeholder="Only if something hurt"></label>
+    <label>During or after, did you have any of these?</label>
+    <div class="seg">${(w.symptoms || ['Chest pain', 'Unusual shortness of breath', 'Dizziness']).map(x => `<label><input type="checkbox" name="symptoms" value="${esc(x)}">${esc(x)}</label>`).join('')}</div>
+    <div class="seg"><label><input type="checkbox" name="hot" value="y">Hot out (95°F+)</label></div>
+    <label>Notes<input name="notes" placeholder="Swaps, how it felt"></label>
+    <button class="btn primary">Save session</button>
+  </form>
+  <button class="btn" data-act="wkDiscard">Discard this session</button>`;
+}
+
 function scrMove() {
-  const D = S.data, t = today(), lim = workoutLimits(D, t);
+  if (SES) return scrSession();
+  const D = S.data, t = today(), w = WK(), lim = workoutLimits(D, t);
   const rows = D.files.workouts.rows.filter(r => pdate(r.date)).sort((a, b) => pdate(b.date).localeCompare(pdate(a.date)));
   const week = rows.filter(r => daysBetween(pdate(r.date), t) >= 0 && daysBetween(pdate(r.date), t) < 7);
-  const W = A().workout || { sessions: ['Workout', 'Walk', 'Other'], easy: 'Walk', liftDays: 3, minutes: 150 };
   const lifts = week.filter(r => /lift/i.test(r.session)).length, mins = week.reduce((s, r) => s + (num(r.duration_min) || 0), 0);
+  const plan = planFor(t), pick = lim.length && !/walk|rest/i.test(plan) ? w.easy : plan;
+  const choices = [...Object.keys(w.routines || {}), 'Other'];
+  const sum = store.get('wkSummary');
+  const ydayLift = rows.find(r => /lift/i.test(r.session) && daysBetween(pdate(r.date), t) === 1 && !r.next_day);
+  const rhr = D.files.vitals.rows.filter(r => r.source === 'watch resting' && num(r.heart_rate) != null && pdate(r.date)).sort((a, b) => pdate(a.date).localeCompare(pdate(b.date)));
   return `<h1>Workouts</h1>
   ${lim.length ? `<div class="banner action"><span class="dot"></span><span>${lim.map(esc).join('<br>')}</span></div>` : ''}
-  <div class="card"><h3>Last 7 days</h3><div class="grid2"><div><small>Lift days</small><div class="mid">${lifts} <small>of ${W.liftDays}</small></div></div><div><small>Active minutes</small><div class="mid">${fmt(mins)} <small>of ${W.minutes}+</small></div></div></div></div>
-  <form class="card" data-form="workout">
-    <h2>Log a session</h2>
-    <div class="seg">${W.sessions.map((s, i) => `<label><input type="radio" name="session" value="${s}" ${i === 0 && !lim.length ? 'checked' : s === W.easy && lim.length ? 'checked' : ''}>${s}</label>`).join('')}</div>
-    <div class="grid2"><label>Minutes<input name="duration_min" inputmode="numeric" required></label><label>Effort 1-10<input name="rpe" inputmode="numeric"></label>
-    <label>Sandbag lb<input name="sandbag_lb" inputmode="numeric"></label><label>Date<input type="date" name="date" value="${t}" max="${t}"></label></div>
-    <label>Notes<input name="notes" placeholder="Pain, swaps, how it felt"></label>
-    <button class="btn primary">Save session</button>
-    <small>Exhale on effort, never hold your breath. Stop for chest pain, unusual shortness of breath or one-sided leg swelling.</small>
-  </form>
-  <div class="card"><h3>Recent</h3>${rows.length ? `<div class="list">${rows.slice(0, 10).map(r => `<div class="li"><span>${esc(r.session)}<small>${esc(nice(pdate(r.date)))}${r.notes ? ' · ' + esc(r.notes) : ''}</small></span><b>${esc(r.duration_min)} min${r.rpe ? ' · ' + esc(r.rpe) + '/10' : ''}</b></div>`).join('')}</div>` : '<p class="muted">No sessions logged yet.</p>'}</div>`;
+  ${sum && sum.date === t ? `<div class="banner ${sum.urgent ? 'urgent' : 'ok'}"><span class="dot"></span><span>${sum.urgent ? `<strong>${esc(sum.urgent)}</strong> <a href="#redflags">Red flags list</a><br>` : ''}${sum.lines.map(esc).join('<br>')}</span><button class="link" data-act="wkHideSum" aria-label="Hide">✕</button></div>` : ''}
+  ${ydayLift ? `<div class="card"><h2>How do you feel after yesterday's ${esc(ydayLift.session)}?</h2><div class="grid2"><button class="btn" data-act="wkNextDay" data-v="normal" data-date="${esc(ydayLift.date)}" data-s="${esc(ydayLift.session)}">Normal</button><button class="btn" data-act="wkNextDay" data-v="very sore" data-date="${esc(ydayLift.date)}" data-s="${esc(ydayLift.session)}">Very sore</button></div></div>` : ''}
+  <div class="card"><h3>Today's plan</h3><p class="mid">${esc(pick || 'Nothing planned')}${pick !== plan && plan ? ` <small>instead of ${esc(plan)}</small>` : ''}</p>
+    ${pick && pick !== 'Rest' ? `<button class="btn primary" data-act="wkStart" data-s="${esc(pick)}">Start ${esc(pick)}</button>` : ''}
+    <div class="chips">${choices.filter(c => c !== pick).map(c => `<button class="chip" data-act="wkStart" data-s="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+  <div class="card"><h3>Last 7 days</h3><div class="grid2"><div><small>Lift days</small><div class="mid">${lifts} <small>of ${w.liftDays}</small></div></div><div><small>Active minutes</small><div class="mid">${fmt(mins)} <small>of ${w.minutes}+</small></div></div></div></div>
+  <form class="card" data-form="rhr"><h3>Resting heart rate</h3><small>Once a week, from Samsung Health. It should drift down as you get fitter.${rhr.length ? ` Last: ${esc(rhr[rhr.length - 1].heart_rate)} (${esc(nice(pdate(rhr[rhr.length - 1].date)))}).` : ''}</small>
+    ${spark(rhr.slice(-12).map(r => ({ value: num(r.heart_rate) })))}
+    <div class="grid2"><input name="hr" inputmode="numeric" aria-label="Resting heart rate" placeholder="bpm" required><button class="btn">Save</button></div></form>
+  <div class="card"><h3>Recent</h3>${rows.length ? `<div class="list">${rows.slice(0, 10).map(r => `<div class="li"><span>${esc(r.session)}<small>${esc(nice(pdate(r.date)))}${r.pain_area ? ' · ' + esc(r.pain_area) + ' pain ' + esc(r.pain_0_10) : ''}${r.next_day === 'very sore' ? ' · very sore next day' : ''}${r.notes ? ' · ' + esc(r.notes) : ''}</small></span><b>${esc(r.duration_min)} min${r.rpe ? ' · ' + esc(effortWord(r.rpe)) : ''}</b></div>`).join('')}</div>` : '<p class="muted">No sessions logged yet.</p>'}</div>`;
+}
+
+// Rest timer: starts when a set is ticked. Lives outside #main so re-drawing the screen doesn't reset it.
+let REST = null;
+function restTick() {
+  const el = $('#rest'); if (!el) return;
+  if (!REST) { el.className = ''; return }
+  const left = Math.ceil((REST.end - Date.now()) / 1000);
+  if (left <= 0) {
+    if (!REST.buzzed) { REST.buzzed = true; if (navigator.vibrate) navigator.vibrate([200, 100, 200]) }
+    el.querySelector('span').textContent = 'Rest over: next set';
+    if (left < -4) { REST = null; el.className = '' }
+    return;
+  }
+  el.className = 'show';
+  el.querySelector('span').textContent = `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · ${WK().breath || 'Exhale on effort'}`;
+}
+function startRest() {
+  if (!$('#rest')) { const d = document.createElement('div'); d.id = 'rest'; d.innerHTML = '<span></span><button class="chip" data-act="wkRestAdd">+15s</button><button class="chip" data-act="wkRestSkip">Skip</button>'; document.body.appendChild(d) }
+  REST = { end: Date.now() + (WK().restSec || 75) * 1000 };
+  restTick();
+}
+setInterval(restTick, 1000);
+
+function wkAction(a, b) {
+  if (a === 'wkStart') {
+    let s = b.dataset.s;
+    if (s === 'Other') { s = (prompt('What did you do? (for example: bike, yoga, gym)') || '').trim(); if (!s) return }
+    startSession(s); render(); window.scrollTo(0, 0);
+  } else if (a === 'wkSet') {
+    const e = SES.ex[+b.dataset.ex], j = +b.dataset.set, s = e.sets[j];
+    if (!s.done) ['reps', 'lb', 'band', 'sec'].forEach(f => { if (s[f] === '') s[f] = String(hint(e, j, f)) });
+    s.done = !s.done; saveSes();
+    if (s.done && e.kind !== 'done') startRest();
+    render();
+  } else if (a === 'wkAddSet') {
+    const e = SES.ex[+b.dataset.ex]; e.sets.push({ done: false, reps: '', lb: '', band: '', sec: '', min: '', brisk: '', hr: '' }); saveSes(); render();
+  } else if (a === 'wkEffort') { SES.ex[+b.dataset.ex].effort = b.dataset.v; saveSes(); render() }
+  else if (a === 'wkDiscard') { if (confirm('Discard this session? Nothing has been saved yet.')) { SES = null; saveSes(); REST = null; render() } }
+  else if (a === 'wkRestAdd') { if (REST) REST.end += 15000; restTick() }
+  else if (a === 'wkRestSkip') { REST = null; restTick() }
+  else if (a === 'wkHideSum') { store.set('wkSummary', null); render() }
+  else if (a === 'wkNextDay') {
+    const v = b.dataset.v;
+    save({ file: 'workouts', kind: 'update', match: { date: b.dataset.date, session: b.dataset.s }, set: { next_day: v }, msg: `log: next-day check ${b.dataset.date}`, label: v === 'normal' ? 'Noted' : 'Very sore noted' });
+    if (v !== 'normal') store.set('wkSummary', { date: today(), lines: [WK().soreNote || 'Rest or walk easy today.'] });
+    render();
+  }
+}
+document.addEventListener('input', e => {
+  const x = e.target; if (x.dataset.ex == null || !SES) return;
+  const s = SES.ex[+x.dataset.ex].sets[+x.dataset.set];
+  s[x.dataset.f] = x.type === 'checkbox' ? (x.checked ? 'y' : '') : x.value.trim();
+  saveSes();
+});
+
+function finishSession(fd, f) {
+  const s = SES, date = fd.date || s.date, w = WK();
+  const n = x => { const v = num(x); return v == null ? '' : String(v) };
+  const sets = [];
+  for (const e of s.ex) {
+    if (e.kind === 'walk') continue;
+    e.sets.filter(x => x.done).forEach((x, k) => sets.push({ date, session: s.session, exercise: e.name, set: String(k + 1),
+      reps: e.kind === 'reps' ? n(x.reps) : '', load_lb: e.load === 'band' ? '' : n(x.lb), band: e.load === 'band' ? x.band : '', seconds: n(x.sec), effort: e.effort }));
+  }
+  const walk = s.ex.find(e => e.kind === 'walk'), ws = walk ? walk.sets[0] : {};
+  if (!sets.length && !num(ws.min) && !num(fd.duration_min)) return toast('Tick at least one set, or enter minutes.', true);
+  const efforts = s.ex.map(e => num(e.effort)).filter(v => v != null);
+  const symptoms = [...f.querySelectorAll('input[name=symptoms]:checked')].map(x => x.value);
+  const dur = Math.max(num(fd.duration_min) || 0, num(ws.min) || 0);
+  const row = { date, session: s.session, duration_min: dur ? String(dur) : '', rpe: efforts.length ? String(Math.max(...efforts)) : '', sandbag_lb: '',
+    brisk: ws.brisk || '', avg_hr: n(ws.hr), pain_area: fd.pain_area || '', pain_0_10: fd.pain_area ? n(fd.pain_0_10) : '', symptoms: symptoms.join('; '), hot: fd.hot || '', next_day: '', notes: (fd.notes || '').trim() };
+  if (walk && num(ws.min) && !/min/.test(row.notes)) row.notes = [`walk ${n(ws.min)} min`, row.notes].filter(Boolean).join('; ');
+  // What went up since last time, worked out before the new sets are added
+  const lines = [];
+  for (const e of s.ex) {
+    const mine = sets.filter(x => x.exercise === e.name); if (!mine.length || !e.prev.length || e.kind === 'done') continue;
+    const best = r => [num(r.load_lb) || 0, num(r.reps) || num(r.seconds) || 0];
+    const [nl, nr] = mine.map(best).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0], [pl, pr] = e.prev.map(best).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
+    if (nl > pl || (nl === pl && nr > pr)) lines.push(`${e.name}: ${nl ? nl + ' lb × ' : ''}${nr}${e.kind === 'reps' ? '' : 's'}, up from ${pl ? pl + ' lb × ' : ''}${pr}.`);
+  }
+  if (sets.length) save({ file: 'sets', kind: 'appendRows', rows: sets, msg: `log: sets ${s.session} ${date}`, label: `${sets.length} sets` });
+  save({ file: 'workouts', kind: 'append', row, msg: `log: workout ${date}`, label: s.session });
+  const all = setRows();
+  const ready = [...new Set(sets.map(x => x.exercise))].filter(x => readyToProgress(all, x, date));
+  if (ready.length) lines.push(`Ready to progress: ${ready.join(', ')}. ${w.progressNote || ''}`);
+  if (row.hot) lines.push(w.hotNote || 'Hot out: drink water.');
+  lines.push(`Saved ${s.session}: ${row.duration_min} min${sets.length ? `, ${sets.length} sets` : ''}. Next: ${planFor(addDays(today(), 1)) || 'rest'} tomorrow.`);
+  store.set('wkSummary', { date: today(), urgent: symptoms.length ? `${symptoms.join(', ')}: ${w.symptomNote || 'get same-day care.'}` : '', lines });
+  SES = null; saveSes(); REST = null; restTick();
+  render(); window.scrollTo(0, 0);
 }
 
 // ---------- Weight and BP ----------
@@ -332,6 +524,7 @@ window.addEventListener('hashchange', () => { lastRoute = ''; render() });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
+  if (a.startsWith('wk')) return wkAction(a, b);
   if (a === 'refood') {
     const r = recentFoods()[+b.dataset.i], f = b.closest('form');
     ['item', 'servings', 'calories', 'protein_g', 'fiber_g', 'sodium_mg', 'sat_fat_g', 'carbs_g'].forEach(k => f.elements[k].value = k === 'servings' ? (r.servings || '1') : r[k] || '');
@@ -389,8 +582,10 @@ document.addEventListener('submit', e => {
         : s < 90 ? `<div class="banner action"><span class="dot"></span><span><strong>Under 90.</strong> ${esc(A().bpLowNote || 'If dizzy, lie down and contact your care team.')}</span></div>` : '' }, 50);
     return;
   }
-  if (k === 'workout') {
-    save({ file: 'workouts', kind: 'append', row: { date: fd.date || now.date, session: fd.session, duration_min: n(fd.duration_min), rpe: n(fd.rpe), sandbag_lb: n(fd.sandbag_lb), notes: fd.notes || '' }, msg: `log: workout ${fd.date || now.date}`, label: fd.session });
+  if (k === 'finish') return finishSession(fd, f);
+  if (k === 'rhr') {
+    const h = num(fd.hr); if (h == null || h < 30 || h > 130) return toast(`${fd.hr} looks wrong; not saved.`, true);
+    save({ file: 'vitals', kind: 'append', row: { date: now.date, time: now.time, heart_rate: String(h), source: 'watch resting', notes: '' }, msg: `log: resting HR ${now.date}`, label: `Resting HR ${h}` });
     return;
   }
   if (k === 'lab') {

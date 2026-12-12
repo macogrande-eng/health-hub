@@ -44,3 +44,10 @@ nav a{font-size:12px;font-weight:500;color:#9AA4B2;text-decoration:none;padding:
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#232A33;border:1px solid #3A4350;border-radius:12px;padding:12px 14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}#toast.bad{background:#2A1820;border-color:#5A2A3A;color:#FF8FAE}
 .flags li{margin:6px 0}
+.chip.on{background:#1C3A30;border-color:#3DDC97;color:#3DDC97;font-weight:600}
+.sets{display:grid;gap:6px 8px;align-items:center}.sets input{padding:10px 8px;text-align:center}.sets b{text-align:center}
+.tick{border:1px solid #3A4350;background:none;border-radius:12px;min-height:44px;font-size:18px;color:#9AA4B2}.tick.on{background:#3DDC97;border-color:#3DDC97;color:#0B1F17}
+label.check{flex-direction:row;align-items:center;gap:8px;color:#E8ECF1;align-self:end;min-height:46px}label.check input{width:auto}
+.banner .link{margin-left:auto}
+#rest{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15241E;border:1px solid #23463A;border-radius:14px;padding:8px 10px 8px 14px;display:none;align-items:center;gap:8px;font-weight:600}
+#rest.show{display:flex}#rest span{flex:1}
