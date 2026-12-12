@@ -6,12 +6,13 @@ const META = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 
 const A = () => (S.data && S.data.json.app) || {};
 const GENERIC_FLAGS = ['Chest pain or trouble breathing', 'Fainting or sudden confusion', 'Sudden severe headache, weakness or trouble speaking', 'Bleeding that will not stop'];
 
-// ---------- setup link: #t=<token>&e=<expiry YYYY-MM-DD> ----------
+// ---------- setup link: #t=<token>&e=<expiry YYYY-MM-DD>&g=<Gemini key> ----------
 (function setupFromLink() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (p.get('t')) {
     S.token = p.get('t').trim(); store.set('token', S.token);
     if (p.get('e')) { S.exp = p.get('e'); store.set('exp', S.exp) }
+    if (p.get('g')) { S.gem = p.get('g').trim(); store.set('gem', S.gem) }
     history.replaceState(null, '', location.pathname + location.search + '#today');
   }
 })();
@@ -109,6 +110,7 @@ function scrFood() {
     ${totalsTable(tot, T)}
     ${items.length ? `<div class="list">${items.map(r => `<div class="li"><span>${esc(r.item)}<small>${esc([META[r.meal] || r.meal, r.servings && r.servings !== '1' ? r.servings + ' servings' : '', r.confidence].filter(Boolean).join(' · '))}</small></span><b>${fmt((num(r.sodium_mg) || 0) * (num(r.servings) ?? 1))} mg</b></div>`).join('')}</div>` : '<p class="muted">Nothing logged for this day.</p>'}
   </div>
+  ${aiMealCard(t)}
   <form class="card" data-form="food">
     <h2>Add an item</h2>
     <input type="hidden" name="date" value="${t}">
@@ -127,12 +129,13 @@ function scrFood() {
     </div>
     <div id="foodPreview"></div>
     <button class="btn primary">Save to log</button>
-    <p class="muted">Don't know the numbers? Ask Claude (Records › Ask Claude) to estimate and log it for you.</p>
+    <p class="muted">Don't know the numbers? Use "Describe it or snap it" above, or ask Claude (Records › Ask Claude).</p>
   </form>
   <form class="card" data-form="label">
     <h2>Check a food label</h2>
     <label>Paste or type the ingredients<textarea name="ing" rows="3"></textarea></label>
     <button class="btn">Check</button><div id="labelOut"></div>
+    ${aiLabelPart()}
   </form>`;
 }
 function totalsTable(tot, T) {
@@ -442,7 +445,7 @@ function scrMore() {
     <a class="li" href="#bp" style="color:inherit;text-decoration:none"><span>BP history</span><b>›</b></a>
     <a class="li" href="#settings" style="color:inherit;text-decoration:none"><span>Settings and sync</span><b>›</b></a>
   </div>
-  <div class="card"><h2>Ask Claude</h2><p class="muted">For meal estimates, "can I order this?", lab PDFs, recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
+  <div class="card"><h2>Ask Claude</h2><p class="muted">Meal estimates and label photos are on the Food tab. For "can I order this?", lab PDFs, recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
     <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Open Claude</a></div>`;
 }
 function scrSchedule() {
@@ -486,6 +489,7 @@ function scrSettings() {
     <form data-form="token"><label>Token (fine-grained: Contents read and write on ${esc(CFG.repo)} only)<input name="t" type="password" autocomplete="off" placeholder="github_pat_…"></label>
     <label>Expires<input name="e" type="date" value="${esc(S.exp || '')}"></label><button class="btn primary">Save on this device</button></form>
     ${S.token ? '<button class="btn" data-act="forget">Remove token from this device</button>' : ''}</div>
+  ${aiSettingsCard()}
   <div class="card"><h2>Sync</h2><p class="muted">Last loaded ${S.loadedAt ? new Date(S.loadedAt).toLocaleString('en-US', { timeZone: CFG.tz }) : 'never'}. ${S.queue.length} waiting to send.</p>
     <button class="btn" data-act="reload">Reload from GitHub</button>
     ${S.failed.length ? `<h3 class="bad">Not saved</h3><div class="list">${S.failed.map((f, i) => `<div class="li"><span>${esc(f.label || f.msg)}<small>${esc(f.why)}</small></span><button class="btn small" data-act="dropFailed" data-i="${i}">Dismiss</button></div>`).join('')}</div>` : ''}</div>
@@ -525,9 +529,10 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
   if (a.startsWith('wk')) return wkAction(a, b);
+  if (a.startsWith('ai')) return aiAction(a, b);
   if (a === 'refood') {
     const r = recentFoods()[+b.dataset.i], f = b.closest('form');
-    ['item', 'servings', 'calories', 'protein_g', 'fiber_g', 'sodium_mg', 'sat_fat_g', 'carbs_g'].forEach(k => f.elements[k].value = k === 'servings' ? (r.servings || '1') : r[k] || '');
+    ['item', 'servings', 'calories', 'protein_g', 'fiber_g', 'sodium_mg', 'sat_fat_g', 'carbs_g'].forEach(k => f.elements.namedItem(k).value = k === 'servings' ? (r.servings || '1') : r[k] || '');
     if (['label', 'menu', 'estimate'].includes(r.confidence)) f.elements.confidence.value = r.confidence;
     foodPreview(f);
   } else if (a === 'apptDone') {
@@ -537,7 +542,7 @@ document.addEventListener('click', e => {
     const r = S.data.files.items.rows.find(x => x.id === b.dataset.id);
     save({ file: 'items', kind: 'update', match: { id: b.dataset.id }, set: { status: 'closed', notes: `${r.notes ? r.notes + ' | ' : ''}Closed ${today()}: ${note.trim() || 'answered'}` }, msg: `open-items: close #${b.dataset.id}`, label: 'Closed' });
   } else if (a === 'reload') { loadAll() }
-  else if (a === 'forget') { if (confirm('Remove the token and all saved data from this device?' + (S.queue.length ? ` ${S.queue.length} change(s) not sent yet will be lost.` : ''))) { ['token', 'exp', 'data', 'loadedAt', 'queue', 'failed'].forEach(k => store.set(k, null)); S.token = S.exp = S.data = S.loadedAt = null; S.queue = []; S.failed = []; render() } }
+  else if (a === 'forget') { if (confirm('Remove the GitHub token, Gemini key and all saved data from this device?' + (S.queue.length ? ` ${S.queue.length} change(s) not sent yet will be lost.` : ''))) { ['token', 'exp', 'gem', 'data', 'loadedAt', 'queue', 'failed'].forEach(k => store.set(k, null)); S.gem = null; S.token = S.exp = S.data = S.loadedAt = null; S.queue = []; S.failed = []; render() } }
   else if (a === 'dropFailed') { S.failed.splice(+b.dataset.i, 1); persist(); render() }
 });
 document.addEventListener('input', e => {
@@ -554,6 +559,7 @@ document.addEventListener('submit', e => {
   if (document.activeElement) document.activeElement.blur();
   const fd = Object.fromEntries(new FormData(f)), now = azNow();
   const n = x => { const v = num(x); return v == null ? '' : String(v) };
+  if (k.startsWith('ai')) return aiSubmit(k, f, fd);
   if (k === 'token') {
     const t = (fd.t || '').trim(); if (t) { S.token = t; store.set('token', t) }
     S.exp = fd.e || null; store.set('exp', S.exp); S.error = ''; toast('Saved on this device'); location.hash = '#today'; loadAll(); return;
