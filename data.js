@@ -134,11 +134,15 @@ async function pingSync() {
 }
 
 // ---------- saving ----------
-// op: {id, file (key of FILES), kind: 'append'|'appendRows'|'update', row | rows | match+set, msg, label}
+// op: {id, file (key of FILES), kind: 'append'|'appendRows'|'update'|'removeRows', row | rows | match+set, msg, label}
+// removeRows takes away the last row that matches each given row exactly (used by Undo and Remove).
+const sameRow = (a, b) => Object.keys(b).every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+function dropRows(list, rows) { rows.forEach(x => { for (let i = list.length - 1; i >= 0; i--) if (sameRow(list[i], x)) { list.splice(i, 1); break } }) }
 function applyOp(data, op) {
   const t = data.files[op.file]; if (!t) return;
   if (op.kind === 'append') t.rows.push({ ...op.row });
   else if (op.kind === 'appendRows') op.rows.forEach(r => t.rows.push({ ...r }));
+  else if (op.kind === 'removeRows') dropRows(t.rows, op.rows);
   else t.rows.forEach(r => { if (Object.entries(op.match).every(([k, v]) => String(r[k]) === String(v))) Object.assign(r, op.set) });
 }
 function save(op) {
@@ -161,6 +165,10 @@ async function sendOp(op) {
       if (op.tried && text.split(/\r?\n/).includes(csvLine(t.header, rows[rows.length - 1]))) return;
       if (text && !text.endsWith('\n')) text += '\n'; // a file saved by hand may lack the last line break
       text += rows.map(r => csvLine(t.header, r)).join('\n') + '\n';
+    } else if (op.kind === 'removeRows') {
+      const n = t.rows.length; dropRows(t.rows, op.rows);
+      if (n === t.rows.length) return; // already gone
+      text = csvText(t.header, t.rows);
     } else {
       let hit = 0;
       t.rows.forEach(r => { if (Object.entries(op.match).every(([k, v]) => String(r[k]) === String(v))) { Object.assign(r, op.set); hit++ } });
