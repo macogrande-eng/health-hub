@@ -89,6 +89,7 @@ function scrToday() {
   <a class="card" href="#weight"><div class="row"><h2>Weight</h2><small>${w ? esc(nice(pdate(w.date))) : ''}</small></div>
     <p>${w ? `<span class="mid">${esc(w.weight_lb)} lb</span>` : 'Nothing logged yet.'}
     ${wAge != null && wAge > 7 ? `<br><span class="muted">${wAge} days ago. A few times a week helps catch fluid build-up early.</span>` : ''}</p></a>
+  ${findingsTodayCard()}
   ${F.info.length ? `<details class="card"><summary><strong>FYI (${F.info.length})</strong> <span class="muted">nothing here needs action</span></summary><ul>${F.info.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
   <a class="card" href="#redflags"><h2 class="bad">When to get same-day care</h2><span class="muted">${esc(A().redFlagsSummary || '')}</span></a>`;
 }
@@ -439,6 +440,8 @@ function scrMore() {
   return `<h1>Records</h1>
   <a class="btn primary" href="#upload">Add a document (lab, scan or visit note)</a>
   <div class="list card">
+    <a class="li" href="#health" style="color:inherit;text-decoration:none"><span><strong>My health</strong><small>Conditions, medicines, every result, care team</small></span><b>›</b></a>
+    <a class="li" href="#findings" style="color:inherit;text-decoration:none"><span><strong>New findings</strong><small>New results explained in plain words</small></span><b class="${fNew().length ? 'good' : ''}">${fNew().length ? fNew().length + ' new' : ''} ›</b></a>
     <a class="li" href="#schedule" style="color:inherit;text-decoration:none"><span>Appointments and orders</span><b>${upcoming().length} coming ›</b></a>
     <a class="li" href="#questions" style="color:inherit;text-decoration:none"><span>Questions for doctors and to-dos</span><b>${q} open ›</b></a>
     <a class="li" href="#imaging" style="color:inherit;text-decoration:none"><span>Scans and X-rays</span><b>${(S.data.files.imaging?.rows || []).length} ›</b></a>
@@ -485,7 +488,8 @@ function scrImaging() {
   return `${backTo('more', 'Records')}<h1>Scans and X-rays</h1>
   ${rows.map(r => `<details class="card"><summary><strong>${esc(r.exam)}</strong><br><small>${esc(nice(pdate(r.date)))}${r.facility ? ' · ' + esc(r.facility) : ''}</small><p><b>${esc(r.result)}</b></p></summary>
     ${r.impression ? `<h3>Impression</h3><p>${esc(r.impression)}</p>` : ''}${r.findings ? `<h3>Findings</h3><p class="muted">${esc(r.findings)}</p>` : ''}
-    <small>${[r.ordered_by && 'Ordered by ' + r.ordered_by, r.read_by && 'Read by ' + r.read_by, clean(r.notes)].filter(Boolean).map(esc).join(' · ')}</small></details>`).join('') || '<p class="muted">None on file yet.</p>'}
+    <small>${[r.ordered_by && 'Ordered by ' + r.ordered_by, r.read_by && 'Read by ' + r.read_by, clean(r.notes)].filter(Boolean).map(esc).join(' · ')}</small>
+    <div class="chips">${fRows().some(f => f.source === 'imaging' && pdate(f.date) === pdate(r.date) && sameText(f.ref, r.exam)) ? '<a class="btn small" href="#findings">Plain-words explanation</a>' : ''}${/^knowledge\//.test(r.source) ? `<button class="btn small" data-act="hxOpen" data-p="${esc(r.source)}">Original report</button>` : ''}</div></details>`).join('') || '<p class="muted">None on file yet.</p>'}
   <p class="muted">Full reports are kept with your records. Tap a scan to see the details.</p>`;
 }
 function scrRedFlags() {
@@ -516,8 +520,8 @@ function scrSetup() {
 
 // ---------- render ----------
 const SCREENS = { today: scrToday, food: scrFood, labs: scrLabs, labadd: scrLabAdd, move: scrMove, weight: scrWeight, bp: scrBp, more: scrMore,
-  schedule: scrSchedule, imaging: scrImaging, upload: scrUpload, visits: scrVisits, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
-const TAB = { labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
+  schedule: scrSchedule, imaging: scrImaging, health: scrHealth, findings: scrFindings, upload: scrUpload, visits: scrVisits, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
+const TAB = { health: 'more', findings: 'more', labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
 let lastRoute = '';
 function render() {
   const r = route()[0], now = azNow();
@@ -544,6 +548,7 @@ document.addEventListener('click', e => {
   if (a.startsWith('wk')) return wkAction(a, b);
   if (a.startsWith('ai')) return aiAction(a, b);
   if (a.startsWith('doc')) return docAction(a, b);
+  if (a.startsWith('hx')) return hxAction(a, b);
   if (a === 'refood') {
     const r = recentFoods()[+b.dataset.i], f = b.closest('form');
     ['item', 'servings', 'calories', 'protein_g', 'fiber_g', 'sodium_mg', 'sat_fat_g', 'carbs_g'].forEach(k => f.elements.namedItem(k).value = k === 'servings' ? (r.servings || '1') : r[k] || '');
