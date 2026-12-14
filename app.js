@@ -190,7 +190,7 @@ function scrLabs() {
 function scrLabAdd() {
   const tests = [...new Set(S.data.files.labs.rows.map(r => r.test))].sort();
   return `${backTo('labs', 'Labs')}<h1>Add lab results</h1>
-  ${aiLabCard()}
+  <a class="card" href="#upload"><h2>Read a lab report</h2><p class="muted">From a PDF or photos of the report. Scan reports and visit notes work too. Every value is checked before saving.</p></a>
   <form class="card" data-form="lab"><h2>Type one in</h2>
     <label>Date of the draw<input type="date" name="date" required value="${today()}" max="${today()}"></label>
     <label>Test<input name="test" list="tests" required autocomplete="off"></label><datalist id="tests">${tests.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
@@ -437,10 +437,12 @@ function scrBp() {
 function scrMore() {
   const q = S.data.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open').length;
   return `<h1>Records</h1>
+  <a class="btn primary" href="#upload">Add a document (lab, scan or visit note)</a>
   <div class="list card">
     <a class="li" href="#schedule" style="color:inherit;text-decoration:none"><span>Appointments and orders</span><b>${upcoming().length} coming ›</b></a>
     <a class="li" href="#questions" style="color:inherit;text-decoration:none"><span>Questions for doctors and to-dos</span><b>${q} open ›</b></a>
     <a class="li" href="#imaging" style="color:inherit;text-decoration:none"><span>Scans and X-rays</span><b>${(S.data.files.imaging?.rows || []).length} ›</b></a>
+    <a class="li" href="#visits" style="color:inherit;text-decoration:none"><span>Visit notes</span><b>${(S.data.files.visits?.rows || []).length} ›</b></a>
     <a class="li" href="#profile" style="color:inherit;text-decoration:none"><span>Allergies, meds and care team</span><b>›</b></a>
     <a class="li" href="#redflags" style="color:inherit;text-decoration:none"><span>When to get same-day care</span><b>›</b></a>
     <a class="li" href="#weight" style="color:inherit;text-decoration:none"><span>Weight history</span><b>›</b></a>
@@ -448,7 +450,7 @@ function scrMore() {
     <a class="li" href="#settings" style="color:inherit;text-decoration:none"><span>Settings and sync</span><b>›</b></a>
   </div>
   ${aiChatCard()}
-  <div class="card"><h2>Ask Claude</h2><p class="muted">Meal estimates and label photos are on the Food tab, lab reports under Labs › Add. For "can I order this?", recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
+  <div class="card"><h2>Ask Claude</h2><p class="muted">Meal estimates and label photos are on the Food tab, lab reports, scan reports and visit notes under Records › Add a document. For "can I order this?", recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
     <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Open Claude</a></div>`;
 }
 function scrSchedule() {
@@ -514,8 +516,8 @@ function scrSetup() {
 
 // ---------- render ----------
 const SCREENS = { today: scrToday, food: scrFood, labs: scrLabs, labadd: scrLabAdd, move: scrMove, weight: scrWeight, bp: scrBp, more: scrMore,
-  schedule: scrSchedule, imaging: scrImaging, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
-const TAB = { labadd: 'labs', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
+  schedule: scrSchedule, imaging: scrImaging, upload: scrUpload, visits: scrVisits, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
+const TAB = { labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
 let lastRoute = '';
 function render() {
   const r = route()[0], now = azNow();
@@ -541,6 +543,7 @@ document.addEventListener('click', e => {
   const a = b.dataset.act;
   if (a.startsWith('wk')) return wkAction(a, b);
   if (a.startsWith('ai')) return aiAction(a, b);
+  if (a.startsWith('doc')) return docAction(a, b);
   if (a === 'refood') {
     const r = recentFoods()[+b.dataset.i], f = b.closest('form');
     ['item', 'servings', 'calories', 'protein_g', 'fiber_g', 'sodium_mg', 'sat_fat_g', 'carbs_g'].forEach(k => f.elements.namedItem(k).value = k === 'servings' ? (r.servings || '1') : r[k] || '');
@@ -571,6 +574,7 @@ document.addEventListener('submit', e => {
   const fd = Object.fromEntries(new FormData(f)), now = azNow();
   const n = x => { const v = num(x); return v == null ? '' : String(v) };
   if (k.startsWith('ai')) return aiSubmit(k, f, fd);
+  if (k.startsWith('doc')) return docSubmit(k, f, fd);
   if (k === 'token') {
     const t = (fd.t || '').trim(); if (t) { S.token = t; store.set('token', t) }
     S.exp = fd.e || null; store.set('exp', S.exp); S.error = ''; toast('Saved on this device'); location.hash = '#today'; loadAll(); return;
