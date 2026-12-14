@@ -104,7 +104,7 @@ async function loadAll() {
   try {
     const out = { files: {}, json: {} };
     await Promise.all([
-      ...Object.entries(FILES).map(async ([k, p]) => { out.files[k] = csvParse((await readText(p)).text) }),
+      ...Object.entries(FILES).map(async ([k, p]) => { try { out.files[k] = csvParse((await readText(p)).text) } catch (e) { if (!OPTIONAL.includes(k) || e instanceof NetError) throw e; out.files[k] = { header: [], rows: [] } } }),
       ...Object.entries(JSONS).map(async ([k, p]) => { out.json[k] = JSON.parse((await readText(p)).text) }),
     ]);
     // A save finished while loading: what we read may be out of step, so read again
