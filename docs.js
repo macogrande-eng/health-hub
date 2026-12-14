@@ -164,6 +164,8 @@ async function docSave(fd) {
   }
   AI.doc = null;
   if (kept.length) toast(`Document kept (${kept.length} file${kept.length > 1 ? 's' : ''})`);
+  // New results get a plain-words explanation on their own (New findings). Without a key, they wait there for Claude.
+  if (n.labs || n.imaging || n.visit) { findingsAfterDoc(D.date, imaging, keepVisit ? V : null, n.labs); if (S.gem) return (location.hash = '#findings') }
   location.hash = n.labs && !n.imaging && !n.visit ? '#labs' : n.imaging && !n.visit ? '#imaging' : n.visit ? '#visits' : '#questions';
 }
 const CFG_OWNER = () => AI_CFG().docOwner || 'me';
