@@ -76,6 +76,7 @@ function scrToday() {
       <span class="tag">Fiber ${fmt(tot.fiber_g)} of ${T.fiber_g.min} g</span></div>
     <span class="link">Log food</span>
   </a>
+  ${waterCard(t)}
   <div class="grid2">
     <a class="btn primary" href="#food">Log a meal</a><a class="btn" href="#move">Log workout</a>
     <a class="btn" href="#weight">Log weight</a><a class="btn" href="#bp">Log BP</a>
@@ -109,8 +110,10 @@ function scrFood() {
   return `<div class="row"><h1>Food</h1><span class="chips"><a class="link" href="#food/${addDays(t, -1)}">‹ ${esc(nice(addDays(t, -1)))}</a>${t < today() ? `<a class="link" href="#food/${addDays(t, 1)}">${esc(nice(addDays(t, 1)))} ›</a>` : ''}</span></div>
   <div class="card"><div class="row"><h2>${esc(nice(t))}</h2><small>${items.length} item${items.length === 1 ? '' : 's'}</small></div>
     ${totalsTable(tot, T)}
-    ${items.length ? `<div class="list">${items.map(r => `<div class="li"><span>${esc(r.item)}<small>${esc([META[r.meal] || r.meal, r.servings && r.servings !== '1' ? r.servings + ' servings' : '', r.confidence].filter(Boolean).join(' · '))}</small></span><b>${fmt((num(r.sodium_mg) || 0) * (num(r.servings) ?? 1))} mg</b></div>`).join('')}</div>` : '<p class="muted">Nothing logged for this day.</p>'}
+    ${items.length ? `<div class="list">${items.map((r, i) => `<div class="li"><span>${esc(r.item)}<small>${esc([META[r.meal] || r.meal, r.servings && r.servings !== '1' ? r.servings + ' servings' : '', r.confidence].filter(Boolean).join(' · '))}</small></span><span class="chips" style="flex:none;align-items:center"><b>${fmt((num(r.sodium_mg) || 0) * (num(r.servings) ?? 1))} mg</b><button class="link" data-act="qDelFood" data-i="${i}" data-date="${t}" aria-label="Remove ${esc(r.item)}">✕</button></span></div>`).join('')}</div>
+      <div class="chips">${[...new Set(items.map(r => r.meal))].filter(m => META[m] && items.filter(r => r.meal === m).length).map(m => `<button class="chip" data-act="qSaveMeal" data-meal="${m}" data-date="${t}">☆ Save ${META[m].toLowerCase()} as a meal</button>`).join('')}</div>` : '<p class="muted">Nothing logged for this day.</p>'}
   </div>
+  ${quickFoodCard(t)}
   ${aiMealCard(t)}
   <form class="card" data-form="food">
     <h2>Add an item</h2>
@@ -130,7 +133,7 @@ function scrFood() {
     </div>
     <div id="foodPreview"></div>
     <button class="btn primary">Save to log</button>
-    <p class="muted">Don't know the numbers? Use "Describe it or snap it" above, or ask Claude (Records › Ask Claude).</p>
+    <p class="muted">Don't know the numbers? Use "Look it up online" above, scan the barcode, or ask Claude.</p>
   </form>
   <form class="card" data-form="label">
     <h2>Check a food label</h2>
@@ -519,9 +522,9 @@ function scrSetup() {
 }
 
 // ---------- render ----------
-const SCREENS = { today: scrToday, food: scrFood, labs: scrLabs, labadd: scrLabAdd, move: scrMove, weight: scrWeight, bp: scrBp, more: scrMore,
+const SCREENS = { saved: scrSaved, water: scrWater, today: scrToday, food: scrFood, labs: scrLabs, labadd: scrLabAdd, move: scrMove, weight: scrWeight, bp: scrBp, more: scrMore,
   schedule: scrSchedule, imaging: scrImaging, health: scrHealth, findings: scrFindings, upload: scrUpload, visits: scrVisits, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
-const TAB = { health: 'more', findings: 'more', labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
+const TAB = { health: 'more', findings: 'more', saved: 'food', water: 'today', labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
 let lastRoute = '';
 function render() {
   const r = route()[0], now = azNow();
@@ -535,7 +538,7 @@ function render() {
   if (m.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && lastRoute === location.hash) return;
   if (!S.token && !DEMO) { m.innerHTML = r === 'redflags' ? scrRedFlags() : scrSetup(); lastRoute = location.hash; return }
   if (!S.data) { m.innerHTML = r === 'redflags' ? scrRedFlags() : r === 'settings' ? scrSettings() : '<p class="muted">Loading…</p>'; return }
-  try { m.innerHTML = (SCREENS[r] || scrToday)() } catch (e) { m.innerHTML = `<div class="card"><p class="bad">This screen hit a problem: ${esc(e.message)}</p><a class="btn" href="#today">Back to Today</a></div>`; console.error(e) }
+  try { m.innerHTML = (SCREENS[r] || scrToday)(); aiAfterRender(); quickAfterRender() } catch (e) { m.innerHTML = `<div class="card"><p class="bad">This screen hit a problem: ${esc(e.message)}</p><a class="btn" href="#today">Back to Today</a></div>`; console.error(e) }
   if (lastRoute !== location.hash) window.scrollTo(0, 0);
   lastRoute = location.hash;
 }
@@ -549,6 +552,7 @@ document.addEventListener('click', e => {
   if (a.startsWith('ai')) return aiAction(a, b);
   if (a.startsWith('doc')) return docAction(a, b);
   if (a.startsWith('hx')) return hxAction(a, b);
+  if (/^q[A-Z]/.test(a)) return quickAction(a, b);
   if (a === 'refood') {
     const r = recentFoods()[+b.dataset.i], f = b.closest('form');
     ['item', 'servings', 'calories', 'protein_g', 'fiber_g', 'sodium_mg', 'sat_fat_g', 'carbs_g'].forEach(k => f.elements.namedItem(k).value = k === 'servings' ? (r.servings || '1') : r[k] || '');
@@ -580,6 +584,7 @@ document.addEventListener('submit', e => {
   const n = x => { const v = num(x); return v == null ? '' : String(v) };
   if (k.startsWith('ai')) return aiSubmit(k, f, fd);
   if (k.startsWith('doc')) return docSubmit(k, f, fd);
+  if (/^q(water|drink|code)$/.test(k)) return quickSubmit(k, f, fd);
   if (k === 'token') {
     const t = (fd.t || '').trim(); if (t) { S.token = t; store.set('token', t) }
     S.exp = fd.e || null; store.set('exp', S.exp); S.error = ''; toast('Saved on this device'); location.hash = '#today'; loadAll(); return;
@@ -590,7 +595,7 @@ document.addEventListener('submit', e => {
     const row = { date: fd.date, time: fd.date === now.date ? now.time : '', meal: fd.meal, item: fd.item.trim(), servings: n(fd.servings) || '1',
       calories: n(fd.calories), protein_g: n(fd.protein_g), fiber_g: n(fd.fiber_g), sodium_mg: n(fd.sodium_mg), sat_fat_g: n(fd.sat_fat_g), carbs_g: n(fd.carbs_g),
       confidence: fd.confidence, source: 'Health Hub app', notes: '' };
-    save({ file: 'food', kind: 'append', row, msg: `log: ${fd.meal} ${fd.date}`, label: row.item });
+    logRows('food', [row], `log: ${fd.meal} ${fd.date}`, row.item);
     return;
   }
   if (k === 'weight') {

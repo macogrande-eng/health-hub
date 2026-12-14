@@ -51,3 +51,10 @@ label.check{flex-direction:row;align-items:center;gap:8px;color:#E8ECF1;align-se
 .banner .link{margin-left:auto}
 #rest{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;background:#15241E;border:1px solid #23463A;border-radius:14px;padding:8px 10px 8px 14px;display:none;align-items:center;gap:8px;font-weight:600}
 #rest.show{display:flex}#rest span{flex:1}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.qbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #2B333D;background:#232A33;border-radius:14px;padding:10px 12px;min-height:56px}.qbtn:active{background:#1C3A30;border-color:#3DDC97}
+.qrow{display:flex;flex-direction:row;gap:8px;align-items:center}.qrow input{flex:1;min-width:0}.qrow select{width:auto}.qrow .btn{flex:none}
+.scan{border:1px solid #3DDC97;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+#scanner{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:20;padding:20px 16px;overflow:auto}#scanner.show{display:block}#scanner .card{max-width:528px;margin:0 auto}
+#scanVideo{width:100%;border-radius:12px;background:#000;max-height:50vh;object-fit:cover}
+.gsearch{margin-top:4px}
