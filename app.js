@@ -440,6 +440,7 @@ function scrMore() {
   <div class="list card">
     <a class="li" href="#schedule" style="color:inherit;text-decoration:none"><span>Appointments and orders</span><b>${upcoming().length} coming ›</b></a>
     <a class="li" href="#questions" style="color:inherit;text-decoration:none"><span>Questions for doctors and to-dos</span><b>${q} open ›</b></a>
+    <a class="li" href="#imaging" style="color:inherit;text-decoration:none"><span>Scans and X-rays</span><b>${(S.data.files.imaging?.rows || []).length} ›</b></a>
     <a class="li" href="#profile" style="color:inherit;text-decoration:none"><span>Allergies, meds and care team</span><b>›</b></a>
     <a class="li" href="#redflags" style="color:inherit;text-decoration:none"><span>When to get same-day care</span><b>›</b></a>
     <a class="li" href="#weight" style="color:inherit;text-decoration:none"><span>Weight history</span><b>›</b></a>
@@ -477,6 +478,14 @@ function scrProfile() {
   <div class="card"><div class="list">${P.filter(r => !['Allergies', 'Do not give'].includes(r.field)).map(r => `<div class="li"><span>${esc(r.field)}<small>${esc(r.value)}</small></span></div>`).join('')}</div></div>
   <p class="muted">Show this screen to any new provider or ER.</p>`;
 }
+function scrImaging() {
+  const rows = [...(S.data.files.imaging?.rows || [])].sort((a, b) => (pdate(b.date) || '').localeCompare(pdate(a.date) || ''));
+  return `${backTo('more', 'Records')}<h1>Scans and X-rays</h1>
+  ${rows.map(r => `<details class="card"><summary><strong>${esc(r.exam)}</strong><br><small>${esc(nice(pdate(r.date)))}${r.facility ? ' · ' + esc(r.facility) : ''}</small><p><b>${esc(r.result)}</b></p></summary>
+    ${r.impression ? `<h3>Impression</h3><p>${esc(r.impression)}</p>` : ''}${r.findings ? `<h3>Findings</h3><p class="muted">${esc(r.findings)}</p>` : ''}
+    <small>${[r.ordered_by && 'Ordered by ' + r.ordered_by, r.read_by && 'Read by ' + r.read_by, clean(r.notes)].filter(Boolean).map(esc).join(' · ')}</small></details>`).join('') || '<p class="muted">None on file yet.</p>'}
+  <p class="muted">Full reports are kept with your records. Tap a scan to see the details.</p>`;
+}
 function scrRedFlags() {
   return `${backTo('today', 'Today')}<h1>Get same-day care</h1>
   <div class="card" style="border-color:#5A2A3A"><p><strong>Call 911 if it's severe.</strong> ${esc(A().careContact || 'Otherwise get same-day care.')}</p><ul class="flags">${(A().redFlags || GENERIC_FLAGS).map(f => `<li>${esc(f)}</li>`).join('')}</ul>
@@ -505,8 +514,8 @@ function scrSetup() {
 
 // ---------- render ----------
 const SCREENS = { today: scrToday, food: scrFood, labs: scrLabs, labadd: scrLabAdd, move: scrMove, weight: scrWeight, bp: scrBp, more: scrMore,
-  schedule: scrSchedule, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
-const TAB = { labadd: 'labs', weight: 'more', bp: 'more', schedule: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
+  schedule: scrSchedule, imaging: scrImaging, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
+const TAB = { labadd: 'labs', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
 let lastRoute = '';
 function render() {
   const r = route()[0], now = azNow();
