@@ -468,6 +468,7 @@ function scrSchedule() {
   ${past.length ? `<div class="card"><h3 class="warn">Date passed: done?</h3><div class="list">${past.map(card).join('')}</div></div>` : ''}
   <div class="card"><h3>Coming up</h3><div class="list">${upcoming().map(card).join('') || '<p class="muted">Nothing scheduled.</p>'}</div></div>
   ${orders.length ? `<div class="card"><h3>Open orders (no date yet)</h3><div class="list">${orders.map(card).join('')}</div></div>` : ''}
+  <div class="row"><a class="btn" href="#upload">From a screenshot</a><a class="btn" href="${esc(LIFE_HUB)}" target="_blank" rel="noopener">Open Life Hub</a></div>
   <p class="muted">Add or change appointments in Life Hub with the category Medical. They show up here within a few minutes of opening this app.</p>`;
 }
 function scrQuestions() {
