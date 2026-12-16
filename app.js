@@ -184,7 +184,7 @@ function scrLabs() {
   const missing = (A().labsWanted || []).filter(k => !by[k]);
   const line = k => { const v = by[k], l = v[v.length - 1], p = v[v.length - 2];
     const ch = p && p.value ? `${((l.value - p.value) / p.value * 100).toFixed(0)}%` : '';
-    return `<a class="li" href="#labs/${encodeURIComponent(k)}" style="color:inherit;text-decoration:none"><span>${esc(names[k] || k)}<small>${esc(nice(l.date))}${ch ? ' · ' + (ch.startsWith('-') ? ch : '+' + ch) + ' vs previous' : ''}</small></span><b class="${l.row.flag ? 'warn' : ''}">${esc(l.row.value)} <small>${esc(l.row.unit)}${l.row.flag ? ' · ' + ({ H: 'high', L: 'low' }[l.row.flag] || esc(l.row.flag)) : ''}</small></b></a>` };
+    return `<a class="li" href="#labs/${encodeURIComponent(k)}" style="color:inherit;text-decoration:none"><span>${esc(names[k] || k)}<small>${esc(nice(l.date))}${ch ? ' · ' + (ch.startsWith('-') ? ch : '+' + ch) + ' vs previous' : ''}</small></span>${v.length > 1 ? spark(v.slice(-8)).replace('class="spark"', 'class="spark" style="width:90px;height:28px;flex:none"') : ''}<b class="${l.row.flag ? 'warn' : ''}">${esc(l.row.value)} <small>${esc(l.row.unit)}${l.row.flag ? ' · ' + ({ H: 'high', L: 'low' }[l.row.flag] || esc(l.row.flag)) : ''}</small></b></a>` };
   return `<div class="row"><h1>Labs</h1><a class="btn small" href="#labadd">Add results</a></div>
   <div class="card"><h3>${esc(A().labsTitle || 'Key labs')}</h3><div class="list">${keys.map(line).join('')}</div>
     ${missing.length ? `<small>Not on file yet: ${missing.map(esc).join(', ')}.</small>` : ''}</div>
@@ -447,6 +447,7 @@ function scrMore() {
     <a class="li" href="#findings" style="color:inherit;text-decoration:none"><span><strong>New findings</strong><small>New results explained in plain words</small></span><b class="${fNew().length ? 'good' : ''}">${fNew().length ? fNew().length + ' new' : ''} ›</b></a>
     <a class="li" href="#schedule" style="color:inherit;text-decoration:none"><span>Appointments and orders</span><b>${upcoming().length} coming ›</b></a>
     <a class="li" href="#questions" style="color:inherit;text-decoration:none"><span>Questions for doctors and to-dos</span><b>${q} open ›</b></a>
+    <a class="li" href="#talk" style="color:inherit;text-decoration:none"><span><strong>Talk to my doctor</strong><small>Questions for each provider</small></span><b>›</b></a>
     <a class="li" href="#imaging" style="color:inherit;text-decoration:none"><span>Scans and X-rays</span><b>${(S.data.files.imaging?.rows || []).length} ›</b></a>
     <a class="li" href="#visits" style="color:inherit;text-decoration:none"><span>Visit notes</span><b>${(S.data.files.visits?.rows || []).length} ›</b></a>
     <a class="li" href="#profile" style="color:inherit;text-decoration:none"><span>Allergies, meds and care team</span><b>›</b></a>
@@ -470,6 +471,15 @@ function scrSchedule() {
   ${orders.length ? `<div class="card"><h3>Open orders (no date yet)</h3><div class="list">${orders.map(card).join('')}</div></div>` : ''}
   <div class="row"><a class="btn" href="#upload">From a screenshot</a><a class="btn" href="${esc(LIFE_HUB)}" target="_blank" rel="noopener">Open Life Hub</a></div>
   <p class="muted">Add or change appointments in Life Hub with the category Medical. They show up here within a few minutes of opening this app.</p>`;
+}
+function scrTalk() {
+  const t = A().doctorTalk || {};
+  const provs = t.providers || [];
+  const openItems = S.data.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open');
+  return `${backTo('more', 'Records')}<h1>Talk to my doctor</h1>
+  <p class="muted">Questions for each provider, from your latest labs and history. Updated ${esc(nice(pdate(t.updated || '')))}. Tick items off as you go; ticks reset when you leave the page.</p>
+  ${(() => { const a = fRows().filter(r => r.level === 'ask' && (r.status || 'new') !== 'seen'); return a.length ? `<div class="card"><h3>From your new findings</h3><div class="list">${a.map(r => `<label class="li" style="align-items:flex-start"><input type="checkbox" style="margin-top:4px"><span>${esc(r.title)}${r.next_step ? `<small>${esc(r.next_step)}</small>` : ''}</span></label>`).join('')}</div></div>` : ''; })()}
+  ${provs.map(p => `<div class="card"><h3>${esc(p.name)}</h3><small class="muted">${esc(p.role || '')}</small><div class="list">${[...(p.items || []), ...openItems.filter(r => p.match && new RegExp(p.match, 'i').test(r.owner || '')).map(r => r.item)].map(q => `<label class="li" style="align-items:flex-start"><input type="checkbox" style="margin-top:4px"><span>${esc(q)}</span></label>`).join('')}</div></div>`).join('') || '<p class="muted">Nothing here yet.</p>'}`;
 }
 function scrQuestions() {
   const rows = S.data.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open');
@@ -524,8 +534,8 @@ function scrSetup() {
 
 // ---------- render ----------
 const SCREENS = { saved: scrSaved, water: scrWater, today: scrToday, food: scrFood, labs: scrLabs, labadd: scrLabAdd, move: scrMove, weight: scrWeight, bp: scrBp, more: scrMore,
-  schedule: scrSchedule, imaging: scrImaging, health: scrHealth, findings: scrFindings, upload: scrUpload, visits: scrVisits, questions: scrQuestions, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
-const TAB = { health: 'more', findings: 'more', saved: 'food', water: 'today', labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', profile: 'more', redflags: 'more', settings: 'more' };
+  schedule: scrSchedule, imaging: scrImaging, health: scrHealth, findings: scrFindings, upload: scrUpload, visits: scrVisits, questions: scrQuestions, talk: scrTalk, profile: scrProfile, redflags: scrRedFlags, settings: scrSettings };
+const TAB = { health: 'more', findings: 'more', saved: 'food', water: 'today', labadd: 'labs', upload: 'more', visits: 'more', weight: 'more', bp: 'more', schedule: 'more', imaging: 'more', questions: 'more', talk: 'more', profile: 'more', redflags: 'more', settings: 'more' };
 let lastRoute = '';
 function render() {
   const r = route()[0], now = azNow();
