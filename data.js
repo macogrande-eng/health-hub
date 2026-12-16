@@ -104,7 +104,7 @@ async function loadAll() {
   try {
     const out = { files: {}, json: {} };
     await Promise.all([
-      ...Object.entries(FILES).map(async ([k, p]) => { try { out.files[k] = csvParse((await readText(p)).text) } catch (e) { if (!OPTIONAL.includes(k) || e instanceof NetError) throw e; out.files[k] = { header: [], rows: [] } } }),
+      ...Object.entries(FILES).map(async ([k, p]) => { out.files[k] = csvParse((await readText(p)).text) }),
       ...Object.entries(JSONS).map(async ([k, p]) => { out.json[k] = JSON.parse((await readText(p)).text) }),
     ]);
     // A save finished while loading: what we read may be out of step, so read again
@@ -134,15 +134,10 @@ async function pingSync() {
 }
 
 // ---------- saving ----------
-// op: {id, file (key of FILES), kind: 'append'|'appendRows'|'update'|'removeRows', row | rows | match+set, msg, label}
-// removeRows takes away the last row that matches each given row exactly (used by Undo and Remove).
-const sameRow = (a, b) => Object.keys(b).every(k => String(a[k] ?? '') === String(b[k] ?? ''));
-function dropRows(list, rows) { rows.forEach(x => { for (let i = list.length - 1; i >= 0; i--) if (sameRow(list[i], x)) { list.splice(i, 1); break } }) }
+// op: {id, file (key of FILES), kind: 'append'|'update', row | match+set, msg, label}
 function applyOp(data, op) {
   const t = data.files[op.file]; if (!t) return;
   if (op.kind === 'append') t.rows.push({ ...op.row });
-  else if (op.kind === 'appendRows') op.rows.forEach(r => t.rows.push({ ...r }));
-  else if (op.kind === 'removeRows') dropRows(t.rows, op.rows);
   else t.rows.forEach(r => { if (Object.entries(op.match).every(([k, v]) => String(r[k]) === String(v))) Object.assign(r, op.set) });
 }
 function save(op) {
@@ -157,18 +152,13 @@ async function sendOp(op) {
     const j = await gh(path);
     let text = b64dec(j.content);
     const t = csvParse(text);
-    if (op.kind === 'append' || op.kind === 'appendRows') {
-      const rows = op.kind === 'append' ? [op.row] : op.rows;
-      const miss = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(k => !t.header.includes(k));
+    if (op.kind === 'append') {
+      const miss = Object.keys(op.row).filter(k => !t.header.includes(k));
       if (miss.length) throw new Error(`${path} has no column ${miss.join(', ')}. Not saved.`);
       // An earlier try may have saved even though the reply was lost: never add it twice
-      if (op.tried && text.split(/\r?\n/).includes(csvLine(t.header, rows[rows.length - 1]))) return;
+      if (op.tried && text.split(/\r?\n/).includes(csvLine(t.header, op.row))) return;
       if (text && !text.endsWith('\n')) text += '\n'; // a file saved by hand may lack the last line break
-      text += rows.map(r => csvLine(t.header, r)).join('\n') + '\n';
-    } else if (op.kind === 'removeRows') {
-      const n = t.rows.length; dropRows(t.rows, op.rows);
-      if (n === t.rows.length) return; // already gone
-      text = csvText(t.header, t.rows);
+      text += csvLine(t.header, op.row) + '\n';
     } else {
       let hit = 0;
       t.rows.forEach(r => { if (Object.entries(op.match).every(([k, v]) => String(r[k]) === String(v))) { Object.assign(r, op.set); hit++ } });
