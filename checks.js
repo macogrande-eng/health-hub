@@ -102,7 +102,33 @@ function runChecks(D, today) {
     if (st !== 'open' && d < today) add('action', `Past date still marked "${r.status}": ${r.item} (${nice(d)}). Done? Mark it in Schedule.`);
   }
   dayLimits(D, today).filter(x => x.alert).forEach(x => add('action', x.text));
+  workoutChecks(D, today, add);
   return F;
+}
+
+// Workouts: warning signs logged at Finish, next-day soreness, pain pattern, hold cap, progression. Mirrors report.py.
+function workoutChecks(D, today, add) {
+  const W = (D.json.app || {}).workout || {}, routines = W.routines || {};
+  const age = r => daysBetween(pdate(r.date), today);
+  const wk = D.files.workouts.rows.filter(r => pdate(r.date) && age(r) >= 0);
+  wk.filter(r => (r.symptoms || '').trim() && age(r) <= 1).forEach(r => add('urgent', `${r.symptoms} logged with ${r.session} (${nice(pdate(r.date))}). ${W.symptomNote || 'Get same-day care.'}`));
+  wk.filter(r => /sore/i.test(r.next_day || '') && age(r) <= 3).forEach(r => add('action', `${W.soreNote || 'Very sore after a workout: rest today.'} (${r.session}, ${nice(pdate(r.date))})`));
+  const pain = {};
+  wk.filter(r => (r.pain_area || '').trim() && age(r) < 7).forEach(r => { const p = pain[r.pain_area] || (pain[r.pain_area] = { days: new Set(), worst: 0 }); p.days.add(pdate(r.date)); p.worst = Math.max(p.worst, num(r.pain_0_10) || 0) });
+  for (const [area, p] of Object.entries(pain)) add(p.worst >= 7 ? 'action' : 'info', `${area} pain on ${p.days.size} of the last 7 days (worst ${p.worst}/10).`);
+  const sets = (D.files.sets || { rows: [] }).rows.filter(r => pdate(r.date) && age(r) >= 0);
+  const caps = {}; Object.values(routines).flat().forEach(e => { if (e.maxSec) caps[e.name] = e.maxSec });
+  sets.filter(r => caps[r.exercise] && num(r.seconds) > caps[r.exercise] && age(r) < 7).forEach(r => add('info', `${r.exercise}: ${r.seconds} s hold on ${nice(pdate(r.date))}. ${W.holdCapNote || ''}`.trim()));
+  const ready = [...new Set(Object.values(routines).flat().filter(e => e.kind === 'reps' || e.kind === 'carry' || e.kind === 'hold').map(e => e.name))].filter(n => readyToProgress(sets, n, today));
+  if (ready.length) add('info', `Ready to progress: ${ready.join(', ')}. ${W.progressNote || ''}`.trim());
+}
+
+// Plan rule: every set at Easy (6/10 or under) in the last two sessions of an exercise, within two weeks
+function readyToProgress(rows, name, day) {
+  const mine = rows.filter(r => r.exercise === name && pdate(r.date) && pdate(r.date) <= day);
+  const dates = [...new Set(mine.map(r => pdate(r.date)))].sort().slice(-2);
+  if (dates.length < 2 || daysBetween(dates[0], day) > 14) return false;
+  return dates.every(d => mine.filter(r => pdate(r.date) === d).every(r => num(r.effort) != null && num(r.effort) <= 6));
 }
 
 // Limits around appointments (config/app.json dayLimits), for example before a lab draw
