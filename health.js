@@ -127,7 +127,8 @@ function scrFindings() {
   return `${backTo('more', 'Records')}<div class="row"><h1>New findings</h1>${fresh.length > 1 ? '<button class="btn small" data-act="hxAllSeen">Mark all read</button>' : ''}</div>
   <p class="muted">New results explained in plain words: what they say, what they mean for you, and what to do next. They fill in on their own when you add a document.</p>
   ${head}
-  ${fresh.map(f => findingCard(f, fresh.length <= 3)).join('')}
+  ${fresh.slice(0, 3).map(f => findingCard(f, true)).join('')}
+  ${fresh.length > 3 ? `<details class="card"><summary><strong>${fresh.length - 3} more new</strong> (tap to open)</summary>${fresh.slice(3).map(f => findingCard(f, false)).join('')}</details>` : ''}
   ${todo.length ? `<div class="card"><h3>Not explained yet (${todo.length})</h3><div class="list">${todo.slice(0, 8).map((u, i) => `<div class="li"><span>${esc(u.label)}<small>${esc(nice(u.date))}</small></span>
       ${S.gem ? `<button class="btn small" data-act="hxExplain" data-i="${i}" ${FX.busy ? 'disabled' : ''}>${FX.busy === u.source + u.date + u.ref ? 'Explaining…' : 'Explain'}</button>` : ''}</div>`).join('')}</div>
     ${FX.err ? `<p class="bad">${esc(FX.err)}</p>` : ''}
