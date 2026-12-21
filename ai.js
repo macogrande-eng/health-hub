@@ -108,7 +108,7 @@ function aiLabelPart() {
 }
 function aiSettingsCard() {
   return `<div class="card"><h2>Gemini on this device</h2>
-    <p class="muted">${S.gem ? `Key saved · ${aiUsed()} of ${AI_CFG().dailyCap || AI_CAP} uses today · ${aiSearches()} web searches this month (on a paid key the first 5,000 a month are free, then about $14 per 1,000)` : 'No key. Meal estimates and label photos are off.'}</p>
+    <p class="muted">${S.gem ? `Key saved · ${aiUsed()} of ${AI_CFG().dailyCap || AI_CAP} uses today · ${aiSearches()} web searches this month (on a paid key the first 5,000 a month are free, then about $14 per 1,000)` : 'No key. ' + (ON('food') ? 'Meal estimates and label photos are off.' : 'Reading documents and questions about your numbers are off.')}</p>
     <form data-form="aikey"><label>Gemini API key (the same one Life Hub uses)<input name="k" type="password" autocomplete="off" placeholder="AIza…"></label><button class="btn primary">Save key on this device</button></form>
     ${S.gem ? '<button class="btn" data-act="aiForget">Remove Gemini key</button>' : ''}</div>`;
 }
@@ -256,18 +256,18 @@ function aiSubmit(k, f, fd) {
 // The model gets a summary built here and may quote only numbers in it; any other number in a reply is flagged.
 const AI_HARM = /\b(kill myself|suicid\w*|end my life|want to die|don'?t want to (live|be here)|hurt myself|self[- ]harm)\b/i;
 function aiDataContext() {
-  const D = S.data, t = today(), T = D.json.targets, days = foodDays(D.files.food.rows);
+  const D = S.data, t = today(), T = D.json.targets, food = ON('food'), days = food ? foodDays(D.files.food.rows) : {};
   const recent = (rows, n) => rows.filter(r => pdate(r.date)).sort((a, b) => pdate(b.date).localeCompare(pdate(a.date))).slice(0, n);
   const by = labsByTest(D.files.labs.rows, t), labs = {};
   Object.entries(by).forEach(([k, v]) => labs[k] = v.slice(-3).map(x => `${x.date}: ${x.row.value} ${x.row.unit}${x.row.flag ? ' (' + x.row.flag + ')' : ''}${x.row.ref_low || x.row.ref_high ? ' range ' + x.row.ref_low + '-' + x.row.ref_high : ''}`));
   const P = D.files.profile.rows.filter(r => ['Allergies', 'Do not give'].includes(r.field)).map(r => r.field + ': ' + r.value);
   return JSON.stringify({
-    today: t, targets: T,
-    foodByDay: Object.fromEntries(Object.entries(days).filter(([d]) => daysBetween(d, t) >= 0 && daysBetween(d, t) < 14).map(([d, x]) => [d, Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Math.round(v)]))])),
-    sodiumWeekAverage: weekSodiumAvg() == null ? null : Math.round(weekSodiumAvg()),
-    foodToday: D.files.food.rows.filter(r => pdate(r.date) === t).map(r => `${r.item} (${r.sodium_mg} mg sodium, ${r.protein_g || '?'} g protein)`),
+    today: t, targets: food ? T : undefined,
+    foodByDay: !food ? undefined : Object.fromEntries(Object.entries(days).filter(([d]) => daysBetween(d, t) >= 0 && daysBetween(d, t) < 14).map(([d, x]) => [d, Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Math.round(v)]))])),
+    sodiumWeekAverage: !food ? undefined : weekSodiumAvg() == null ? null : Math.round(weekSodiumAvg()),
+    foodToday: !food ? undefined : D.files.food.rows.filter(r => pdate(r.date) === t).map(r => `${r.item} (${r.sodium_mg} mg sodium, ${r.protein_g || '?'} g protein)`),
     labs, vitals: recent(D.files.vitals.rows, 15).map(r => [pdate(r.date), r.weight_lb && r.weight_lb + ' lb', r.systolic && 'BP ' + r.systolic + '/' + r.diastolic, r.heart_rate && 'HR ' + r.heart_rate].filter(Boolean).join(' ')),
-    workouts: recent(D.files.workouts.rows, 10).map(r => `${pdate(r.date)} ${r.session} ${r.duration_min} min`),
+    workouts: !ON('workouts') ? undefined : recent(D.files.workouts.rows, 10).map(r => `${pdate(r.date)} ${r.session} ${r.duration_min} min`),
     upcoming: upcoming().slice(0, 8).map(r => `${pdate(r.date)} ${r.time || ''} ${r.item}`),
     questionsForDoctors: D.files.items.rows.filter(r => (r.status || '').toLowerCase() === 'open').map(r => r.item),
     medicines: D.files.meds.rows.filter(r => (r.status || '').toLowerCase() === 'active').map(r => `${r.name} ${r.dose} ${r.frequency}`),
@@ -278,11 +278,11 @@ function aiChatCard() {
   if (!S.gem) return '';
   const C = AI.chat || (AI.chat = { log: [], warn: '' });
   return `<form class="card" data-form="aichat"><div class="row"><h2>Ask about your numbers</h2>${C.log.length ? '<button type="button" class="link" data-act="aiChatClear">Clear</button>' : ''}</div>
-    ${C.log.map(m => `<p class="${m.role === 'user' ? 'muted' : ''}">${m.role === 'user' ? '› ' : ''}${esc(m.text).replace(/\n/g, '<br>')}</p>`).join('') || '<p class="muted">Try: "what was my sodium average this week?", "how has my eGFR changed?", "what\'s my next appointment?"</p>'}
+    ${C.log.map(m => `<p class="${m.role === 'user' ? 'muted' : ''}">${m.role === 'user' ? '› ' : ''}${esc(m.text).replace(/\n/g, '<br>')}</p>`).join('') || `<p class="muted">Try: ${ON('food') ? '"what was my sodium average this week?", ' : ''}"how has my eGFR changed?", "what's my next appointment?"</p>`}
     ${C.warn === 'urgent' ? `<div class="banner urgent"><span class="dot"></span><span><strong>That sounds like a symptom.</strong> ${esc(A().redFlagsSummary || '')} <a href="#redflags">When to get same-day care</a><br><button type="button" class="link" data-act="aiChatGo">Not a symptom, ask anyway</button></span></div>` : ''}
     ${C.warn === 'harm' ? `<div class="banner urgent"><span class="dot"></span><span><strong>You don't have to carry that alone.</strong> Call or text <a href="tel:988">988</a> (Suicide &amp; Crisis Lifeline), any time. If you're in danger right now, call 911.</span></div>` : ''}
     ${AI.err && AI.errAt === 'chat' ? `<p class="bad">${esc(AI.err)}</p>` : ''}
-    <input name="q" maxlength="400" autocomplete="off" placeholder="Ask about your logs, labs or schedule">
+    <input name="q" maxlength="400" autocomplete="off" placeholder="Ask about your ${ON('food') || ON('workouts') ? 'logs, ' : ''}labs or schedule">
     <button class="btn primary" ${AI.busy ? 'disabled' : ''}>${AI.busy === 'chat' ? 'Thinking…' : 'Ask'}</button>
     <p class="muted">Answers come only from your saved data, which is sent to Google Gemini. Not medical advice: anything about medicines or doses goes to your doctors.</p></form>`;
 }

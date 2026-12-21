@@ -40,11 +40,14 @@ function runChecks(D, today) {
     for (const c of ['date', 'opened']) if (r[c] && r[c].trim() && !pdate(r[c])) add('info', `${FILES[k]}: can't read ${c} "${r[c]}" (use YYYY-MM-DD).`);
   }
 
+  const on = k => ((D.json.app || {}).features || {})[k] !== false; // sections switched off in config/app.json
+
   // Food, last 7 days
-  const days = foodDays(D.files.food.rows);
+  const days = on('food') ? foodDays(D.files.food.rows) : {};
   const week = Object.entries(days).filter(([d]) => daysBetween(d, today) >= 0 && daysBetween(d, today) < 7);
   const sod = T.sodium_mg, prot = T.protein_g;
-  if (!week.length) add('info', 'No food logged in the last 7 days, so sodium and protein can\'t be checked.');
+  if (!on('food')) { /* food section off */ }
+  else if (!week.length) add('info', 'No food logged in the last 7 days, so sodium and protein can\'t be checked.');
   else {
     const n = week.length, avg = f => week.reduce((s, [, t]) => s + t[f], 0) / n;
     const flex = week.filter(([, t]) => t.sodium_mg > sod.normal_day_max);
@@ -102,7 +105,7 @@ function runChecks(D, today) {
     if (st !== 'open' && d < today) add('action', `Past date still marked "${r.status}": ${r.item} (${nice(d)}). Done? Mark it in Schedule.`);
   }
   dayLimits(D, today).filter(x => x.alert).forEach(x => add('action', x.text));
-  workoutChecks(D, today, add);
+  if (on('workouts')) workoutChecks(D, today, add);
   return F;
 }
 

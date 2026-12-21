@@ -4,6 +4,9 @@
 const META = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
 // Personal wording and rules live in config/app.json in the private data repo. This code is public: keep it generic.
 const A = () => (S.data && S.data.json.app) || {};
+// Sections switched off in config/app.json features (food, water, workouts). Missing means on. Data files are kept either way.
+const ON = k => (A().features || {})[k] !== false;
+const OFF_SCREENS = { food: 'food', saved: 'food', water: 'water', move: 'workouts' };
 const GENERIC_FLAGS = ['Chest pain or trouble breathing', 'Fainting or sudden confusion', 'Sudden severe headache, weakness or trouble speaking', 'Bleeding that will not stop'];
 
 // ---------- setup link: #t=<token>&e=<expiry YYYY-MM-DD>&g=<Gemini key> ----------
@@ -58,6 +61,8 @@ function scrToday() {
 
   const next = upcoming()[0];
   const lim = workoutLimits(D, t);
+  const logBtns = [ON('food') && '<a class="btn primary" href="#food">Log a meal</a>', ON('workouts') && '<a class="btn" href="#move">Log workout</a>',
+    '<a class="btn" href="#weight">Log weight</a>', '<a class="btn" href="#bp">Log BP</a>'].filter(Boolean).join('');
   const by = labsByTest(D.files.labs.rows, t);
   const snapCfg = A().snapshot || { title: 'Lab snapshot', tests: [] }, names = A().labNames || {};
   const snap = snapCfg.tests.filter(k => by[k]);
@@ -66,7 +71,7 @@ function scrToday() {
   const wAge = w ? daysBetween(pdate(w.date), t) : null;
 
   return `${banner}
-  <a class="card" href="#food">
+  ${ON('food') ? `<a class="card" href="#food">
     <small>Sodium left today</small>
     <p class="big ${left < 0 ? 'warn' : 'good'}">${left < 0 ? fmt(-left) + ' mg over' : fmt(left) + ' mg'}</p>
     <div class="${barCls(tot.sodium_mg, sodMax, T.sodium_mg.flex_day_max)}" role="img" aria-label="${fmt(tot.sodium_mg)} of ${fmt(sodMax)} mg"><div style="width:${Math.min(100, tot.sodium_mg / sodMax * 100)}%"></div></div>
@@ -75,12 +80,9 @@ function scrToday() {
       <span class="tag ${tot.protein_g > T.protein_g.max ? 'amber' : ''}">Protein ${fmt(tot.protein_g)} of ${T.protein_g.max} g</span>
       <span class="tag">Fiber ${fmt(tot.fiber_g)} of ${T.fiber_g.min} g</span></div>
     <span class="link">Log food</span>
-  </a>
-  ${waterCard(t)}
-  <div class="grid2">
-    <a class="btn primary" href="#food">Log a meal</a><a class="btn" href="#move">Log workout</a>
-    <a class="btn" href="#weight">Log weight</a><a class="btn" href="#bp">Log BP</a>
-  </div>
+  </a>` : ''}
+  ${ON('water') ? waterCard(t) : ''}
+  <div class="grid2">${logBtns}</div>
   ${next ? `<a class="appt" href="#schedule" style="text-decoration:none;color:inherit"><small>${esc(nice(pdate(next.date)))}${next.time ? ' · ' + esc(next.time) : ''}</small>
     <span class="mid">${esc(next.item)}</span><span class="muted">${esc([next.location, clean(next.notes)].filter(Boolean).join(' · '))}</span></a>` : ''}
   ${lim.length ? `<div class="banner action"><span class="dot"></span><span>${lim.map(esc).join('<br>')}</span></div>` : ''}
@@ -462,7 +464,7 @@ function scrMore() {
     <a class="li" href="#settings" style="color:inherit;text-decoration:none"><span>Settings and sync</span><b>›</b></a>
   </div>
   ${aiChatCard()}
-  <div class="card"><h2>Ask Claude</h2><p class="muted">Meal estimates and label photos are on the Food tab, lab reports, scan reports and visit notes under Records › Add a document. For "can I order this?", recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
+  <div class="card"><h2>Ask Claude</h2><p class="muted">${ON('food') ? 'Meal estimates and label photos are on the Food tab, lab' : 'Lab'} reports, scan reports and visit notes under Records › Add a document. For "can I order this?", recipes and workouts, use the Claude app: Code › health-assistant. It logs to the same files you see here.</p>
     <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Open Claude</a></div>`;
 }
 function scrSchedule() {
@@ -545,7 +547,7 @@ let lastRoute = '';
 function render() {
   const r = route()[0], now = azNow();
   $('#date').textContent = new Date().toLocaleDateString('en-US', { timeZone: CFG.tz, weekday: 'long', month: 'short', day: 'numeric' });
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === (TAB[r] || r)));
+  document.querySelectorAll('nav a').forEach(a => { a.classList.toggle('on', a.dataset.tab === (TAB[r] || r)); a.hidden = !!(S.data && OFF_SCREENS[a.dataset.tab] && !ON(OFF_SCREENS[a.dataset.tab])) });
   const st = $('#status');
   st.className = S.error ? 'err' : '';
   st.textContent = S.error || (S.busy ? 'Saving…' : S.loading && !S.data ? 'Loading your data…' : S.queue.length ? `${S.queue.length} change(s) waiting to send` : '');
@@ -554,7 +556,7 @@ function render() {
   if (m.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && lastRoute === location.hash) return;
   if (!S.token && !DEMO) { m.innerHTML = r === 'redflags' ? scrRedFlags() : scrSetup(); lastRoute = location.hash; return }
   if (!S.data) { m.innerHTML = r === 'redflags' ? scrRedFlags() : r === 'settings' ? scrSettings() : '<p class="muted">Loading…</p>'; return }
-  try { m.innerHTML = (SCREENS[r] || scrToday)(); aiAfterRender(); quickAfterRender() } catch (e) { m.innerHTML = `<div class="card"><p class="bad">This screen hit a problem: ${esc(e.message)}</p><a class="btn" href="#today">Back to Today</a></div>`; console.error(e) }
+  try { m.innerHTML = (OFF_SCREENS[r] && !ON(OFF_SCREENS[r]) ? scrToday : SCREENS[r] || scrToday)(); aiAfterRender(); quickAfterRender() } catch (e) { m.innerHTML = `<div class="card"><p class="bad">This screen hit a problem: ${esc(e.message)}</p><a class="btn" href="#today">Back to Today</a></div>`; console.error(e) }
   if (lastRoute !== location.hash) window.scrollTo(0, 0);
   lastRoute = location.hash;
 }
